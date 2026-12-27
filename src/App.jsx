@@ -1,0 +1,110 @@
+import { useEffect, useState } from 'react';
+import { PlayerProvider } from './context/PlayerContext';
+import { ProjectsProvider, useProjects } from './context/ProjectsContext';
+import usePrefersReducedMotion from './hooks/usePrefersReducedMotion';
+import { destroySmoothScroll, initSmoothScroll } from './lib/smoothScroll';
+import { ScrollTrigger } from './lib/gsap';
+
+import Preloader from './components/Preloader';
+import CustomCursor from './components/CustomCursor';
+import Navbar from './components/Navbar';
+import Footer from './components/Footer';
+import VideoModal from './components/VideoModal';
+import Marquee from './components/Marquee';
+
+import Hero from './sections/Hero';
+import Showreel from './sections/Showreel';
+import Reels from './sections/Reels';
+import Motion from './sections/Motion';
+import Work from './sections/Work';
+import About from './sections/About';
+import Services from './sections/Services';
+import Contact from './sections/Contact';
+
+function Experience() {
+  const reduced = usePrefersReducedMotion();
+  const { ready: projectsReady } = useProjects();
+  const [introComplete, setIntroComplete] = useState(false);
+  const [introDone, setIntroDone] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  // The intro curtain lifts only once its timeline has finished AND the live project list is ready,
+  // so the sections mount with their final data and every scroll animation measures correctly.
+  useEffect(() => {
+    if (introComplete && projectsReady) setIntroDone(true);
+  }, [introComplete, projectsReady]);
+
+  // If the user switches to reduced motion, never hold the page behind a preloader.
+  useEffect(() => {
+    if (reduced) {
+      setIntroComplete(true);
+      setIntroDone(true);
+    }
+  }, [reduced]);
+
+  // Lenis smooth scrolling starts only after the intro curtain has lifted.
+  useEffect(() => {
+    if (!introDone || reduced) return undefined;
+    initSmoothScroll();
+    return () => destroySmoothScroll();
+  }, [introDone, reduced]);
+
+  // Recalculate scroll triggers once fonts and media have settled.
+  useEffect(() => {
+    if (!introDone) return undefined;
+    const refresh = () => ScrollTrigger.refresh();
+    const raf = window.requestAnimationFrame(refresh);
+    if (document.fonts?.ready) document.fonts.ready.then(refresh).catch(() => {});
+    window.addEventListener('load', refresh);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('load', refresh);
+    };
+  }, [introDone]);
+
+  return (
+    <>
+      {!introDone && !reduced && <Preloader onComplete={() => setIntroComplete(true)} />}
+
+      {projectsReady && (
+        <>
+          <a href="#main" className="skip-link">
+            Skip to content
+          </a>
+
+          <CustomCursor />
+          <div className="grain" aria-hidden="true" />
+
+          <Navbar introDone={introDone} />
+
+          <main id="main">
+            <Hero ready={introDone} />
+            <Marquee />
+            <Showreel />
+            <Reels />
+            <Motion />
+            <Work />
+            <About />
+            <Services />
+            <Contact />
+          </main>
+
+          <Footer />
+          <VideoModal />
+        </>
+      )}
+    </>
+  );
+}
+
+export default function App() {
+  return (
+    <ProjectsProvider>
+      <PlayerProvider>
+        <Experience />
+      </PlayerProvider>
+    </ProjectsProvider>
+  );
+}

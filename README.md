@@ -1,0 +1,254 @@
+# Omar Yasser — Portfolio
+
+A cinematic, motion-led portfolio for **Omar Yasser**, Video Editor & Motion Graphics Designer.
+
+Built with **React 19 + Vite 6**, animated with **GSAP + ScrollTrigger**, smooth-scrolled with **Lenis**, and styled with hand-written CSS. Every video, poster, font and image is served locally from `public/assets` — no third-party video hosts, no remote fonts, no embed iframes.
+
+---
+
+## Quick start
+
+Requires **Node.js 20+** (npm) on Windows.
+
+```powershell
+npm.cmd install        # PowerShell blocks npm.ps1, so use npm.cmd
+npm.cmd run dev        # http://127.0.0.1:5173/
+```
+
+Production build and local preview:
+
+```powershell
+npm.cmd run build      # outputs to dist/
+npm.cmd run preview    # http://127.0.0.1:4173/
+```
+
+The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed to any static host (Netlify, Vercel, GitHub Pages, Cloudflare Pages, cPanel, …). Set `VITE_BASE` (e.g. `/my-repo/`) when deploying inside a sub-folder; the GitHub Actions workflow resolves it automatically for Pages.
+
+---
+
+## لوحة التحكم (Admin Dashboard) — بالعربية
+
+يحتوي المشروع على لوحة تحكم كاملة ومحمية بكلمة مرور على المسار **`/admin/`** (أو `/<اسم-المستودع>/admin/` على GitHub Pages)، مدعومة بـ **Supabase** (Auth + Postgres + Storage + RLS):
+
+- تسجيل دخول حقيقي عبر Supabase Auth، وصلاحيات كتابة محصورة في جدول `admin_users` عبر سياسات RLS على قاعدة البيانات نفسها (لا توجد كلمات مرور في كود الواجهة).
+- إضافة وتعديل وحذف المشاريع، رفع الفيديو (مع كشف المدة والأبعاد والاتجاه وغلاف تلقائي WebP) أو استبداله، العنوان والوصف والتصنيف والوسوم.
+- النشر كمسودة أو مباشرة، التمييز (Featured)، إضافة/إزالة من شريط Selected Reels، والترتيب بالسحب أو الأسهم لقسمي Work و Reels.
+- الموقع العام يقرأ المشاريع **المنشورة** فقط من قاعدة البيانات؛ المشروع المنشور يظهر تلقائيًا، وإذا لم تُضبط متغيرات Supabase يعمل الموقع ببياناته المضمّنة (18 مشروعًا) وتُظهر `/admin/` خطوات الإعداد.
+- النشر على GitHub Pages جاهز عبر `.github/workflows/deploy.yml`.
+
+📘 **الدليل الكامل خطوة بخطوة (إنشاء مشروع Supabase، تشغيل SQL، إنشاء حساب الأدمن، متغيرات البيئة، النشر، الاستخدام، الأمان، واستكشاف الأخطاء):** [`ADMIN_SETUP.ar.md`](./ADMIN_SETUP.ar.md)
+
+> ملخص سريع: شغّل `supabase/schema.sql` ثم `supabase/seed.sql` في SQL Editor، أنشئ مستخدمًا في Authentication وأضفه إلى `public.admin_users`، ثم اضبط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` في `.env.local` (محليًا) وفي GitHub Actions (للنشر). لا تضع `service_role key` في المتصفح أبدًا.
+
+> ✅ **الوضع الحالي — مشروع Supabase الحقيقي جاهز ومُختبر:** أُنشئ مشروع `omar-yasser-portfolio` (المنطقة West EU – Ireland، الرابط `https://qgdtwwkaaottbinokoqn.supabase.co`) ونُفِّذ عليه `schema.sql` ثم `seed.sql` (18 مشروعًا منشورًا + 8 ريلز + دلوَا التخزين + السياسات). حساب الأدمن هو **`omaromaryasser6@gmail.com`** ومُدرَج في `public.admin_users`، وكلمة مروره مولَّدة عشوائيًا (24 حرفًا) ومحفوظة **خارج المستودع فقط**، والتسجيل العام (Signups) موقوف. ملف `.env.local` موجود محليًا (ومستثنى من Git) ويحتوي الرابط والمفتاح العام `sb_publishable_…`، و`dist/` مبني به. **المتبقي للنشر على الإنترنت:** رفع المشروع إلى GitHub وضبط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` في إعدادات المستودع ثم تشغيل الـ workflow (القسم 8 في الدليل).
+
+---
+
+## What is on the page
+
+| # | Section | What it does |
+|---|---------|--------------|
+| — | **Preloader** | Branded intro; skipped when the visitor prefers reduced motion. |
+| 00 | **Hero** | Exact headline and subtitle, real portrait with orbiting ring, magnetic CTAs, parallax glow. |
+| 01 | **Showreel** | Hover plays a lightweight preview clip; click opens the full reel in a custom fullscreen player. |
+| 02 | **Selected Reels** | Vertical 9:16 carousel (8 reels) with arrows, native swipe/scroll-snap and live counter. |
+| 03 | **Motion Graphics** | Editorial mixed-size grid of 6 motion pieces. |
+| 04 | **Selected Work** | 7 filters across 6 categories, honest empty states, lazy hover previews. |
+| 05 | **About** | Portrait, exact supplied bio, focus tags. |
+| 06 | **Services** | 8 service cards. |
+| 07 | **Contact** | Two phone numbers, WhatsApp, Facebook, TikTok, Instagram — all real `tel:` / `https:` links. |
+| — | **Footer** | Navigation, socials, back-to-top. |
+
+### Video behaviour
+
+- Native HTML5 `<video>` with `preload="none"`; **no `.mp4` is requested on initial load**.
+- Card previews load their `src` only when the card is hovered **while in the viewport** (IntersectionObserver). Touch devices skip previews entirely and open the player on tap.
+- Only **one** preview plays at a time; leaving a card or scrolling it offscreen pauses and rewinds it.
+- The showreel hover uses a tiny `showreel-preview.mp4`; the full 24 MB `showreel.mp4` is only fetched when the player opens.
+
+---
+
+## Project structure
+
+```
+.
+├─ public/
+│  ├─ favicon.svg
+│  └─ assets/
+│     ├─ videos/            web-optimised MP4s (H.264 + AAC, faststart)
+│     │  ├─ showreel.mp4            ← PLACEHOLDER reel (replace me)
+│     │  ├─ showreel-preview.mp4    ← short low-bitrate hover preview
+│     │  ├─ commercial/ (3)   motion/ (6)   promotional/ (5)   reels/ (4)
+│     ├─ posters/           WebP poster frames (one per video, incl. showreel)
+│     └─ images/
+│        ├─ profile/omar.webp       real 288×288 portrait
+│        └─ projects/               19 WebP thumbnails
+├─ scripts/
+│  ├─ prepare_media.py      ffmpeg pipeline: originals → public/assets
+│  └─ build_showreel.py     renders the placeholder showreel + preview + posters
+├─ src/
+│  ├─ data/
+│  │  ├─ site.js            nav, contact links, SHOWREEL config, services
+│  │  └─ projects.js        18 real projects, categories, reels/motion selections
+│  ├─ context/PlayerContext.jsx   global single-player state (open/close modal)
+│  ├─ lib/
+│  │  ├─ gsap.js            GSAP + ScrollTrigger registration
+│  │  ├─ smoothScroll.js    Lenis setup, scroll lock, hash scrolling
+│  │  ├─ videoManager.js    "only one video plays" registry
+│  │  └─ format.js          small helpers
+│  ├─ hooks/                usePrefersReducedMotion, useMagnetic
+│  ├─ components/
+│  │  ├─ Navbar, Footer, Marquee, Preloader, CustomCursor, VideoModal
+│  │  └─ ui/  SplitHeading, Reveal, MagneticButton, SmartVideo, VideoCard, BrandIcons
+│  ├─ sections/             Hero, Showreel, Reels, Motion, Work, About, Services, Contact
+│  ├─ styles/               tokens, base, layout, sections, responsive, index
+│  ├─ App.jsx · main.jsx · index.css
+├─ admin/index.html         /admin/ dashboard page (separate Vite entry)
+├─ src/admin/               Admin dashboard app (AdminApp, components, lib, admin.css)
+├─ src/lib/                 supabase.js · projectMapper.js · media.js   live data layer
+├─ supabase/
+│  ├─ schema.sql            tables, RLS policies, reorder RPC, storage buckets
+│  └─ seed.sql              the 18 bundled projects (generated)
+├─ .github/workflows/deploy.yml   build + deploy to GitHub Pages
+├─ .env.example             VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (+ optional)
+├─ ADMIN_SETUP.ar.md        دليل لوحة التحكم وإعداد Supabase (بالعربية)
+├─ index.html
+├─ package.json · vite.config.js
+│
+├─ assets videos*.mp4 …     18 original source clips (untouched)
+├─ assetsvideos*.mp4
+├─ omar.webp                original portrait (untouched)
+└─ reference.mp4            old portfolio reference — NOT used on the site
+```
+
+The files at the project root are the originals and are **never modified** by the app or the scripts.
+
+---
+
+## Replacing the showreel
+
+No official showreel was supplied, so `public/assets/videos/showreel.mp4` is a clearly labelled branded placeholder. The UI marks it as “Placeholder” and the player explains it.
+
+To swap in the real reel:
+
+1. Export the reel as **MP4 (H.264 + AAC, 16:9, 1920×1080, faststart)** and overwrite:
+   ```
+   public/assets/videos/showreel.mp4
+   ```
+2. *(Recommended)* Make the hover preview lighter so the big file only loads on click:
+   ```
+   public/assets/videos/showreel-preview.mp4   (same content, ~720p, low bitrate, 5–10 s or loop)
+   ```
+3. *(Optional)* Replace the poster/thumbnail shown before playback:
+   ```
+   public/assets/posters/showreel.webp
+   public/assets/images/projects/showreel.webp
+   ```
+4. Open `src/data/site.js`, find `SHOWREEL`, and update:
+   - `isPlaceholder: false` — removes the “Placeholder” badge and the explanatory note in the player.
+   - `duration` / `durationSeconds` — displayed length.
+   - `title` / `description` — optional wording.
+
+No other code changes are needed. A quick ffmpeg recipe for a web-friendly encode:
+
+```powershell
+ffmpeg -i my-reel.mov -c:v libx264 -preset slow -crf 20 -profile:v high -pix_fmt yuv420p `
+       -c:a aac -b:a 160k -movflags +faststart public/assets/videos/showreel.mp4
+```
+
+---
+
+## Adding or changing projects
+
+With Supabase configured, projects are managed from the **`/admin/` dashboard** (stored in `public.projects`); `src/data/projects.js` is then the bundled fallback shown when Supabase is unreachable or not configured, and the source for `supabase/seed.sql` (`npm.cmd run seed:export` regenerates it). Without Supabase, all content lives in two files:
+
+- **`src/data/projects.js`** — the `PROJECTS` array (18 entries). Each entry has `id`, `slug`, `title`, `category`, `description`, `video`, `poster`, `thumbnail`, `duration`, `orientation`, `tags`, and optional `featured` / `aspect`. Sections pick from this list:
+  - **Motion Graphics** section — curated by `motionProjects`
+  - **Selected Reels** carousel — curated by `selectedReels`
+  - **Selected Work** — all 18 projects, filtered by `category`
+- **`src/data/site.js`** — navigation, contact links, showreel config, the 8 services, marquee words.
+
+Category keys in `projects.js` map to the filter labels in the Work section:
+
+| Key | Filter label |
+|-----|--------------|
+| `commercial` | Commercial Editing |
+| `reels` | Social Media Reels |
+| `cinematic` | Cinematic Videos |
+| `documentary` | Documentary Editing |
+| `motion` | Motion Graphics |
+| `promotional` | Promotional Videos |
+
+`cinematic` and `documentary` currently have **no** entries, so their filters show an honest empty state (“This space is reserved for real work — never placeholders.”). To publish one, add an entry with that category and drop its MP4, poster and thumbnail into `public/assets/…`.
+
+---
+
+## Regenerating the media
+
+The optimization scripts are reproducible and keep the originals intact.
+
+```powershell
+python scripts/prepare_media.py     # originals → public/assets/videos + posters + thumbnails
+python scripts/build_showreel.py    # placeholder showreel.mp4 + preview + posters/thumbnails
+```
+
+Requirements:
+
+- **Python 3.10+** with `Pillow` and `numpy` (`pip install pillow numpy`)
+- **ffmpeg / ffprobe** available on `PATH`
+- Fonts for `build_showreel.py` are read from `C:\Windows\Fonts`
+
+`prepare_media.py` holds the `MEDIA` map (source file → folder/slug/poster timestamp). Edit it if you add new source clips, then run it again. Add your own new project files directly to `public/assets/…` if you do not need to re-encode.
+
+---
+
+## Design & motion system
+
+- **Palette** — near-black burgundy backgrounds, cream text, rose `#f2a4b4`, peach `#ffd0b0`, pink `#e45d7f`, burgundy `#7a1633`.
+- **Type** — Anton (display), Instrument Serif italic (accents), Manrope (body) — all bundled locally via `@fontsource`.
+- **Motion** — GSAP + ScrollTrigger for the hero timeline, section reveals, split-text headings (words/chars with masks), parallax glows and modal transitions; Lenis for inertial wheel scrolling; a custom trailing cursor on fine pointers; magnetic buttons.
+- **Reduced motion** — when `prefers-reduced-motion: reduce` is set, the preloader, Lenis, custom cursor, split-text animation, ring rotation and marquee are all disabled and content is shown immediately.
+- **Responsive** — desktop → small laptop (≤1280) → tablet with mobile nav (≤1024) → single column (≤900) → phone (≤680) → small phone (≤420), plus short-landscape refinements.
+
+---
+
+## Verification
+
+The site was validated against a headless-Chrome Playwright audit (desktop 1440×900, mobile 390×844 touch, reduced-motion context) — **69/69 checks passed**, including:
+
+- preloader completion, **0 `.mp4` requests on initial load**
+- exact hero headline (accessible name) + subtitle, real portrait, hero buttons
+- every nav link scrolls to its section and sets the active state
+- showreel hover loads only `showreel-preview.mp4` and plays; click opens the modal with `showreel.mp4`, autoplays, labels the placeholder, pauses the background preview; Escape closes and unlocks scroll
+- reels carousel: 8 slides, next/prev arrows, counter
+- all 7 work filters return exact counts (18 / 3 / 4 / 0 / 0 / 6 / 5) and honest empty states
+- hover previews lazy-load, only one video is active, leaving pauses
+- modal controls: play/pause, seek slider, mute, keyboard seek, backdrop close
+- all contact links (`tel:`, WhatsApp, Facebook, TikTok, Instagram) match the supplied URLs exactly
+- About copy and all 8 service titles exact; 6 motion pieces, 8 reels
+- all posters/images resolve locally (HTTP 200); no iframes or third-party media
+- mobile: no overflow, burger menu with scroll lock + aria, menu link navigation, tap-to-open modal, modal fits the viewport, clean console
+- reduced motion: no preloader/Lenis/cursor, hero text immediately visible, ring animation off
+
+The **production build** (`dist/`, served with `npm.cmd run preview`) was checked separately with a smoke suite (production has no dev-only `window.__lenis` handle): **24/24 passed** — preloader, 0 MP4s on load, exact hero copy, section counts, nav scrolling, empty state, hover preview, player playback + Escape, contact links, mobile layout/menu/tap-player, reduced motion, clean console on desktop and mobile.
+
+### Admin dashboard & live data
+
+- **SQL** (`supabase/schema.sql` + `supabase/seed.sql`) executed on real PostgreSQL via PGlite: **33/33 checks** — idempotent re-runs, buckets, RLS (anon and non-admin can only read published rows and cannot write), admin CRUD, `reorder_projects` RPC, storage policies, re-seeding never overwrites edits.
+- **Admin E2E** against the configured production build with a local Supabase-compatible mock server (Auth + PostgREST + Storage): **86/86 checks** — login + wrong-password + non-admin rejection, persisted session, search/filters, portrait upload with auto-detected metadata and auto-captured WebP poster, publish → appears on the public Work grid and Selected Reels and plays from Storage, edit + thumbnail replacement with old-file cleanup, feature toggle, publish/draft visibility, arrow + drag reorder (Work and Reels), landscape draft with manual cover, delete confirmation + Storage cleanup, mobile 390×844 layouts, sign-out, and the “Connect the database” setup screen when env vars are missing.
+- **Public site** re-verified unchanged after the live-data layer: dev audit **69/69**, production smoke **24/24** (bundled fallback) and the same audit **69/69** with Supabase env vars pointing at the mock (live data path).
+- **Real hosted Supabase project** (`omar-yasser-portfolio`, `qgdtwwkaaottbinokoqn.supabase.co`) — created and verified end to end:
+  - `schema.sql` + `seed.sql` applied to the real Postgres (18 published projects, 8 reels, 2 storage buckets, 4 + 4 policies, `is_admin` / `reorder_projects` / `set_updated_at`).
+  - Direct API checks against the hosted project (REST + Auth + Storage): **29/29 passed** — anon reads only published rows and cannot read `admin_users`, insert/update/delete, reorder, upload or delete objects; wrong password rejected; admin sign-in, `is_admin() = true`, CRUD on a temporary row, reorder round-trip, real Storage upload → public URL → delete.
+  - Headless-Chrome run of the configured production build against the hosted project: **25/25 passed**, twice in a row — public site loads live rows (18 work / 8 reels / 6 motion), real login (wrong password rejected, generated password accepted), dashboard shows `18 / 18 / 00 / 06 / 08`, a project created through the UI uploads a real clip + auto-captured WebP poster to Storage (~1.5 s) and appears on the public site (19 work / 9 reels), deleting it through the UI removes the row and both Storage objects and the public site returns to 18 / 8 / 6, sign-out and the `/admin/` guard work, no unexpected console errors.
+  - Public signups disabled and verified (`signup` → `422 signup_disabled`).
+  - Note: after a Storage object is deleted, Supabase's Smart CDN may keep serving the old public URL from edge cache for a short while (origin returns 400 immediately). The dashboard gives every upload a unique path, so media never collides; see the troubleshooting table in `ADMIN_SETUP.ar.md`.
+
+> Note: pausing/rewinding a streaming preview cancels pending HTTP range requests in the browser (`net::ERR_ABORTED` on the range request). That is normal media behaviour, not a console error.
+
+---
+
+## Notes
+
+- `window.__lenis` is exposed **only in dev mode** (`import.meta.env.DEV`) to make scrolling easy to drive from DevTools or tests; it is removed on destroy and absent from production builds.
+- `reference.mp4` in the root is an older portfolio reference and is not referenced anywhere in the app.

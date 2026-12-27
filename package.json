@@ -1,0 +1,29 @@
+{
+  "name": "omar-yasser-portfolio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Premium cinematic portfolio for Omar Yasser — Video Editor & Motion Graphics Designer.",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "media": "python scripts/build_showreel.py",
+    "seed:export": "node scripts/export-seed.mjs"
+  },
+  "dependencies": {
+    "@fontsource/anton": "^5.2.7",
+    "@fontsource/instrument-serif": "^5.2.8",
+    "@fontsource/manrope": "^5.2.8",
+    "@supabase/supabase-js": "^2.121.0",
+    "gsap": "^3.13.0",
+    "lenis": "^1.3.11",
+    "lucide-react": "^0.468.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.5.0",
+    "vite": "^6.3.5"
+  }
+}
