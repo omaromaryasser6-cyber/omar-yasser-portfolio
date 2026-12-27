@@ -4,6 +4,10 @@ A cinematic, motion-led portfolio for **Omar Yasser**, Video Editor & Motion Gra
 
 Built with **React 19 + Vite 6**, animated with **GSAP + ScrollTrigger**, smooth-scrolled with **Lenis**, and styled with hand-written CSS. Every video, poster, font and image is served locally from `public/assets` — no third-party video hosts, no remote fonts, no embed iframes.
 
+> 🌐 **الموقع المنشور:** <https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/>
+> 🔐 **لوحة التحكم:** <https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/admin/>
+> 💻 **المستودع:** <https://github.com/omaromaryasser6-cyber/omar-yasser-portfolio>
+
 ---
 
 ## Quick start
@@ -40,7 +44,12 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 
 > ملخص سريع: شغّل `supabase/schema.sql` ثم `supabase/seed.sql` في SQL Editor، أنشئ مستخدمًا في Authentication وأضفه إلى `public.admin_users`، ثم اضبط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` في `.env.local` (محليًا) وفي GitHub Actions (للنشر). لا تضع `service_role key` في المتصفح أبدًا.
 
-> ✅ **الوضع الحالي — مشروع Supabase الحقيقي جاهز ومُختبر:** أُنشئ مشروع `omar-yasser-portfolio` (المنطقة West EU – Ireland، الرابط `https://qgdtwwkaaottbinokoqn.supabase.co`) ونُفِّذ عليه `schema.sql` ثم `seed.sql` (18 مشروعًا منشورًا + 8 ريلز + دلوَا التخزين + السياسات). حساب الأدمن هو **`omaromaryasser6@gmail.com`** ومُدرَج في `public.admin_users`، وكلمة مروره مولَّدة عشوائيًا (24 حرفًا) ومحفوظة **خارج المستودع فقط**، والتسجيل العام (Signups) موقوف. ملف `.env.local` موجود محليًا (ومستثنى من Git) ويحتوي الرابط والمفتاح العام `sb_publishable_…`، و`dist/` مبني به. **المتبقي للنشر على الإنترنت:** رفع المشروع إلى GitHub وضبط `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` في إعدادات المستودع ثم تشغيل الـ workflow (القسم 8 في الدليل).
+> ✅ **الوضع الحالي — المشروع منشور على GitHub Pages ومربوط بمشروع Supabase حقيقي:**
+> - **الموقع:** <https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/> — **اللوحة:** <https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/admin/> — **المستودع:** <https://github.com/omaromaryasser6-cyber/omar-yasser-portfolio> (عام، الفرع `main`).
+> - مشروع Supabase: `omar-yasser-portfolio` (المنطقة West EU – Ireland، الرابط `https://qgdtwwkaaottbinokoqn.supabase.co`) ونُفِّذ عليه `schema.sql` ثم `seed.sql` (18 مشروعًا منشورًا + 8 ريلز + دلوَا التخزين + السياسات). حساب الأدمن **`omaromaryasser6@gmail.com`** مُدرَج في `public.admin_users`، وكلمة مروره مولَّدة عشوائيًا (24 حرفًا) ومحفوظة **خارج المستودع فقط**، والتسجيل العام (Signups) موقوف.
+> - متغيرات المستودع `VITE_SUPABASE_URL` و `VITE_SUPABASE_ANON_KEY` مضبوطة في **Settings → Secrets and variables → Actions → Variables**، و**Settings → Pages → Source = GitHub Actions**، وworkflow `Deploy to GitHub Pages` بينشر تلقائيًا عند كل `push` على `main`.
+> - ملف `.env.local` موجود محليًا (ومستثنى من Git) ويحتوي نفس الرابط والمفتاح العام `sb_publishable_…` للتطوير المحلي.
+> - المقاطع الأصلية الكبيرة في جذر المشروع (`assets*.mp4`، `reference.mp4`، `omar.webp`) **مستثناة من Git** في `.gitignore` (بعضها أكبر من حد GitHub 100 MB ولن يحتاجها الموقع) وباقية كما هي على الجهاز؛ النسخ المحسَّنة للموقع موجودة في `public/assets/` ومرفوعة مع المستودع.
 
 ---
 
@@ -243,6 +252,9 @@ The **production build** (`dist/`, served with `npm.cmd run preview`) was checke
   - Headless-Chrome run of the configured production build against the hosted project: **25/25 passed**, twice in a row — public site loads live rows (18 work / 8 reels / 6 motion), real login (wrong password rejected, generated password accepted), dashboard shows `18 / 18 / 00 / 06 / 08`, a project created through the UI uploads a real clip + auto-captured WebP poster to Storage (~1.5 s) and appears on the public site (19 work / 9 reels), deleting it through the UI removes the row and both Storage objects and the public site returns to 18 / 8 / 6, sign-out and the `/admin/` guard work, no unexpected console errors.
   - Public signups disabled and verified (`signup` → `422 signup_disabled`).
   - Note: after a Storage object is deleted, Supabase's Smart CDN may keep serving the old public URL from edge cache for a short while (origin returns 400 immediately). The dashboard gives every upload a unique path, so media never collides; see the troubleshooting table in `ADMIN_SETUP.ar.md`.
+- **Deployed site on GitHub Pages** (<https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/>, workflow run #2, commit `475ec28`): **17/17 checks passed** — page + assets served under `/omar-yasser-portfolio/`, live rows fetched from the hosted Supabase REST API, 18 work / 8 reels / 6 motion in seed order, every poster/thumbnail resolves under the base path with zero failed requests, thumbnail 200 + video range request 206, `/admin/` renders the real login, wrong password rejected, real admin login shows 18 rows with stats `18 / 18 / 00 / 06 / 08`, session survives reload, sign-out clears it and `/admin/` stays locked.
+  - The first deployment exposed a real sub-path bug: `resolveMediaUrl()` was applied twice to mapped projects (mapper → player/video card), producing `/omar-yasser-portfolio/omar-yasser-portfolio/assets/…` 404s for posters. `resolveMediaUrl()` is now idempotent (a path already starting with the base is returned unchanged); the fix was verified locally at the sub-path and on the live site.
+- **Deployed admin — real create/delete**: the full create → publish → public-site → delete flow (same suite as the real-Supabase run above) was repeated against the live GitHub Pages `/admin/` and passed — a project created from the deployed dashboard uploaded its clip + auto poster to Supabase Storage, appeared on the live public site, and was deleted again with its Storage objects.
 
 > Note: pausing/rewinding a streaming preview cancels pending HTTP range requests in the browser (`net::ERR_ABORTED` on the range request). That is normal media behaviour, not a console error.
 
