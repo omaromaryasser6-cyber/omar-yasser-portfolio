@@ -48,6 +48,8 @@ jobs:
           VITE_BASE: ${{ steps.base.outputs.value }}
           VITE_MAX_VIDEO_MB: ${{ vars.VITE_MAX_VIDEO_MB }}
           VITE_MAX_IMAGE_MB: ${{ vars.VITE_MAX_IMAGE_MB }}
+          VITE_MAX_SOURCE_VIDEO_MB: ${{ vars.VITE_MAX_SOURCE_VIDEO_MB }}
+          VITE_STORAGE_LIMIT_MB: ${{ vars.VITE_STORAGE_LIMIT_MB }}
         run: npm run build
 
       - name: Configure Pages

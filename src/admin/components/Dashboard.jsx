@@ -22,8 +22,9 @@ import {
 import { CATEGORIES, CATEGORY_LABELS } from '../../data/projects';
 import { resolveMediaUrl } from '../../lib/media';
 import { deleteProjectRow, listAllProjects, removeStorageObjects, reorderProjects, updateProjectRow } from '../lib/adminApi';
-import { BUCKET_THUMBNAILS, BUCKET_VIDEOS } from '../lib/upload';
+import { BUCKET_THUMBNAILS, BUCKET_VIDEOS, formatBytes } from '../lib/upload';
 import ProjectEditor from './ProjectEditor';
+import StoragePanel from './StoragePanel';
 import ConfirmDialog from './ConfirmDialog';
 import Toasts from './Toasts';
 
@@ -76,6 +77,7 @@ export default function Dashboard({ user, onSignOut }) {
   const [busyIds, setBusyIds] = useState([]);
   const [toasts, setToasts] = useState([]);
   const [signingOut, setSigningOut] = useState(false);
+  const [storageRefresh, setStorageRefresh] = useState(0);
 
   const [dragId, setDragId] = useState(null);
   const [dragOverId, setDragOverId] = useState(null);
@@ -282,7 +284,7 @@ export default function Dashboard({ user, onSignOut }) {
 
   /* ------------------------------ editor ---------------------------- */
   const handleSaved = useCallback(
-    (row, { isEdit }) => {
+    (row, { isEdit, compressed } = {}) => {
       const exists = itemsRef.current.some((item) => item.id === row.id);
       const next = exists
         ? itemsRef.current.map((item) => (item.id === row.id ? row : item))
@@ -290,18 +292,26 @@ export default function Dashboard({ user, onSignOut }) {
       itemsRef.current = next;
       setItems(next);
       setEditor(null);
+      setStorageRefresh((value) => value + 1);
+      const compressedNote = compressed
+        ? ` Compressed from ${formatBytes(compressed.originalSize)} to ${formatBytes(compressed.size)} before upload.`
+        : '';
       if (!isEdit) {
         if (row.published) {
           pushToast(
             'success',
             row.reels_order !== null && row.reels_order !== undefined ? 'Project published to Selected Work + Selected Reels' : 'Project published',
-            `“${row.title}” now appears automatically on the portfolio.`,
+            `“${row.title}” now appears automatically on the portfolio.${compressedNote}`,
           );
         } else {
-          pushToast('success', 'Draft saved', `“${row.title}” is hidden until you publish it.`);
+          pushToast('success', 'Draft saved', `“${row.title}” is hidden until you publish it.${compressedNote}`);
         }
       } else {
-        pushToast('success', row.published ? 'Changes saved' : 'Draft updated', `“${row.title}” was updated.`);
+        pushToast(
+          'success',
+          row.published ? 'Changes saved' : 'Draft updated',
+          `“${row.title}” was updated.${compressedNote}`,
+        );
       }
     },
     [pushToast],
@@ -322,6 +332,7 @@ export default function Dashboard({ user, onSignOut }) {
       itemsRef.current = next;
       setItems(next);
       setDeleting(null);
+      setStorageRefresh((value) => value + 1);
       pushToast('success', 'Project deleted', `“${item.title}” was removed from the portfolio.`);
     } catch (error) {
       setDeleteError(error?.message || 'Could not delete the project.');
@@ -442,6 +453,13 @@ export default function Dashboard({ user, onSignOut }) {
             <span>In reels carousel</span>
           </article>
         </section>
+
+        <StoragePanel
+          items={items}
+          refreshKey={storageRefresh}
+          onOpenProject={(project) => setEditor({ project })}
+          pushToast={pushToast}
+        />
 
         {loadError && (
           <div className="adm-alert adm-alert--error adm-alert--row" role="alert">

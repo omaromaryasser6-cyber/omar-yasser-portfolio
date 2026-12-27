@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Check,
   Clapperboard,
+  HardDrive,
   Image as ImageIcon,
   RefreshCw,
   Sparkles,
@@ -13,18 +14,24 @@ import {
 import { CATEGORIES } from '../../data/projects';
 import { resolveMediaUrl } from '../../lib/media';
 import { insertProject, updateProjectRow, removeStorageObjects } from '../lib/adminApi';
+import { UploadCancelledError, compressVideoToLimit, compressionSupport } from '../lib/compress';
+import { STORAGE_LIMIT_BYTES, evaluateStorageHeadroom, getStorageUsage } from '../lib/storage';
 import {
   BUCKET_THUMBNAILS,
   BUCKET_VIDEOS,
+  COMPRESS_TARGET_BYTES,
   MAX_IMAGE_MB,
+  MAX_SOURCE_VIDEO_MB,
+  MAX_VIDEO_BYTES,
   MAX_VIDEO_MB,
   capturePosterFrame,
   formatBytes,
   formatDurationLabel,
+  needsCompression,
   publicStorageUrl,
   readVideoMetadata,
   safeFileName,
-  uploadToStorage,
+  uploadToStorageWithRetry,
   validateImageFile,
   validateVideoFile,
 } from '../lib/upload';
@@ -81,7 +88,8 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const [progress, setProgress] = useState({ label: '', value: 0 });
+  const [progress, setProgress] = useState({ label: '', value: 0, detail: '', phase: '' });
+  const [storageInfo, setStorageInfo] = useState(null);
 
   const drawerRef = useRef(null);
   const closeRef = useRef(null);
@@ -89,6 +97,10 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
   const thumbPreviewRef = useRef('');
   const thumbSourceRef = useRef(thumbSource);
   const objectUrls = useRef([]);
+  const abortRef = useRef(null);
+  // Result of the last in-browser compression, keyed by the source File. Lets a retry after a
+  // failed thumbnail upload / database write skip compressing the same clip again.
+  const compressedRef = useRef(null);
 
   thumbSourceRef.current = thumbSource;
   videoPreviewRef.current = videoPreview;
@@ -122,7 +134,24 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
   useEffect(() => {
     const urls = objectUrls.current;
-    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+    return () => {
+      abortRef.current?.abort();
+      urls.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
+
+  // Show the remaining Storage space in the editor. Failure is non-fatal: the headroom guard
+  // simply re-checks when the form is submitted.
+  useEffect(() => {
+    let active = true;
+    getStorageUsage()
+      .then((usage) => {
+        if (active) setStorageInfo(usage);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -155,6 +184,20 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       return;
     }
 
+    // Clips over the Supabase upload limit are compressed locally before upload. Check now —
+    // while the editor is still on screen — instead of failing after the form is submitted.
+    if (needsCompression(file)) {
+      const support = await compressionSupport();
+      if (saving) return;
+      if (!support?.supported) {
+        setError(
+          `This video is ${formatBytes(file.size)}, over the ${MAX_VIDEO_MB} MB upload limit, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export the clip below ${MAX_VIDEO_MB} MB and try again.`,
+        );
+        return;
+      }
+    }
+
+    compressedRef.current = null;
     if (videoPreviewRef.current) URL.revokeObjectURL(videoPreviewRef.current);
     const url = trackUrl(URL.createObjectURL(file));
     setVideoFile(file);
@@ -273,10 +316,13 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
     setSaving(true);
     setError('');
-    setProgress({ label: videoFile ? 'Preparing upload' : 'Saving to the database', value: 0 });
+    setProgress({ label: videoFile ? 'Preparing upload' : 'Saving to the database', value: 0, detail: '', phase: 'prepare' });
 
     const id = project?.id || makeId();
     const uploaded = [];
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const { signal } = controller;
 
     let videoUrl = project?.video_url || '';
     let videoPath = project?.video_path || null;
@@ -284,37 +330,149 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     let posterUrl = project?.poster_url || '';
     let thumbPath = project?.thumbnail_path || null;
 
+    const onCancel = () => signal.aborted;
+
+    /** Fresh storage reading + headroom verdict, or null when the usage cannot be read right now. */
+    const readHeadroom = async (incomingBytes) => {
+      let current = null;
+      try {
+        current = await getStorageUsage();
+        setStorageInfo(current);
+      } catch {
+        current = null;
+      }
+      if (onCancel()) throw new UploadCancelledError();
+      return current ? evaluateStorageHeadroom(current, incomingBytes) : null;
+    };
+
     try {
       const thumbToUpload = thumbSource === 'manual' || thumbSource === 'auto' ? thumbFile : null;
       const hasVideo = Boolean(videoFile);
       const hasThumb = Boolean(thumbToUpload);
-      const videoWeight = hasVideo ? (hasThumb ? 0.85 : 1) : 0;
-      const thumbWeight = hasThumb ? 1 - videoWeight : 0;
+      const cached = hasVideo && compressedRef.current?.source === videoFile ? compressedRef.current.result : null;
+      const willCompress = hasVideo && needsCompression(videoFile) && !cached;
       const stamp = Date.now();
 
+      // Progress budget (0–100): compression → video upload → thumbnail upload. A tiny sliver
+      // stays for the database write so the bar never sits at 100% while the row is saving.
+      const compressWeight = willCompress ? (hasThumb ? 45 : 50) : 0;
+      const videoWeight = hasVideo ? 100 - compressWeight - (hasThumb ? 10 : 0) : 0;
+      const thumbWeight = hasThumb ? 100 - compressWeight - videoWeight : 0;
+
+      /* -------- 1. Storage allowance check (before any heavy work) -------- */
+      const estimatedIncoming =
+        (hasVideo ? Math.min(videoFile.size, needsCompression(videoFile) ? COMPRESS_TARGET_BYTES : videoFile.size) : 0) +
+        (hasThumb ? thumbToUpload.size : 0);
+      setProgress({ label: 'Checking storage space', value: 0, detail: '', phase: 'prepare' });
+      const preCheck = await readHeadroom(estimatedIncoming);
+      if (preCheck && !preCheck.ok) throw new Error(preCheck.message);
+
+      /* -------- 2. Optional in-browser compression -------- */
+      let videoToUpload = videoFile;
+      let compression = cached;
+      if (hasVideo && willCompress) {
+        setProgress({
+          label: 'Compressing video in your browser',
+          value: 0,
+          detail: `${formatBytes(videoFile.size)} → under ${formatBytes(MAX_VIDEO_BYTES)}`,
+          phase: 'compress',
+        });
+        const result = await compressVideoToLimit(videoFile, {
+          targetBytes: COMPRESS_TARGET_BYTES,
+          maxBytes: MAX_VIDEO_BYTES,
+          signal,
+          onProgress: ({ progress: ratio, attempt }) => {
+            if (onCancel()) return;
+            const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+            setProgress({
+              label: attempt > 1 ? `Compressing video (pass ${attempt})` : 'Compressing video in your browser',
+              value: Math.round(Math.min(1, Math.max(0, ratio)) * compressWeight),
+              detail:
+                attempt > 1
+                  ? `${percent}% · pass ${attempt} · first pass was over the limit, tightening the bitrate`
+                  : `${percent}% · ${formatBytes(videoFile.size)} → under ${formatBytes(MAX_VIDEO_BYTES)}`,
+              phase: 'compress',
+            });
+          },
+        });
+        if (onCancel()) throw new UploadCancelledError();
+        compressedRef.current = { source: videoFile, result };
+        compression = result;
+        videoToUpload = result.file;
+        setProgress({
+          label: 'Compression finished',
+          value: compressWeight,
+          detail: `${formatBytes(result.originalSize)} → ${formatBytes(result.file.size)} · ${result.width}×${result.height}`,
+          phase: 'compress',
+        });
+      }
+
+      /* -------- 3. Final allowance check with the real upload size -------- */
+      const actualIncoming = (hasVideo ? videoToUpload.size : 0) + (hasThumb ? thumbToUpload.size : 0);
+      setProgress({
+        label: 'Checking storage space',
+        value: compressWeight,
+        detail: compression ? `Compressed to ${formatBytes(compression.file.size)}` : '',
+        phase: 'prepare',
+      });
+      const finalCheck = await readHeadroom(actualIncoming);
+      if (finalCheck && !finalCheck.ok) throw new Error(finalCheck.message);
+
+      /* -------- 4. Upload the video (retries transient network errors) -------- */
       if (hasVideo) {
-        const path = `${id}/${stamp}-${safeFileName(videoFile.name)}`;
-        setProgress({ label: 'Uploading video', value: 0 });
-        await uploadToStorage({
+        const path = `${id}/${stamp}-${safeFileName(videoToUpload.name)}`;
+        const videoLabel = compression ? 'Uploading compressed video' : 'Uploading video';
+        const compressedNote = compression ? ` · compressed from ${formatBytes(compression.originalSize)}` : '';
+        setProgress({ label: videoLabel, value: compressWeight, detail: `0% of ${formatBytes(videoToUpload.size)}${compressedNote}`, phase: 'upload' });
+        await uploadToStorageWithRetry({
           bucket: BUCKET_VIDEOS,
           path,
-          file: videoFile,
-          onProgress: (value) => setProgress({ label: 'Uploading video', value: Math.round(value * videoWeight * 100) }),
+          file: videoToUpload,
+          signal,
+          onRetry: ({ attempt, retries, delay, error }) =>
+            setProgress({
+              label: 'Upload interrupted — retrying',
+              value: compressWeight,
+              detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+              phase: 'upload',
+            }),
+          onProgress: (value) =>
+            setProgress({
+              label: videoLabel,
+              value: Math.round(compressWeight + value * videoWeight),
+              detail: `${Math.round(value * 100)}% of ${formatBytes(videoToUpload.size)}${compressedNote}`,
+              phase: 'upload',
+            }),
         });
         uploaded.push({ bucket: BUCKET_VIDEOS, path });
         videoUrl = publicStorageUrl(BUCKET_VIDEOS, path);
         videoPath = path;
       }
 
+      /* -------- 5. Upload the thumbnail -------- */
       if (hasThumb) {
         const path = `${id}/${stamp}-${safeFileName(thumbToUpload.name || 'thumbnail.webp')}`;
-        setProgress({ label: 'Uploading thumbnail', value: Math.round(videoWeight * 100) });
-        await uploadToStorage({
+        const thumbBase = compressWeight + videoWeight;
+        setProgress({ label: 'Uploading thumbnail', value: thumbBase, detail: '', phase: 'upload' });
+        await uploadToStorageWithRetry({
           bucket: BUCKET_THUMBNAILS,
           path,
           file: thumbToUpload,
+          signal,
+          onRetry: ({ attempt, retries, delay, error }) =>
+            setProgress({
+              label: 'Thumbnail upload interrupted — retrying',
+              value: thumbBase,
+              detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+              phase: 'upload',
+            }),
           onProgress: (value) =>
-            setProgress({ label: 'Uploading thumbnail', value: Math.round((videoWeight + value * thumbWeight) * 100) }),
+            setProgress({
+              label: 'Uploading thumbnail',
+              value: Math.round(thumbBase + value * thumbWeight),
+              detail: `${Math.round(value * 100)}%`,
+              phase: 'upload',
+            }),
         });
         uploaded.push({ bucket: BUCKET_THUMBNAILS, path });
         thumbUrl = publicStorageUrl(BUCKET_THUMBNAILS, path);
@@ -324,7 +482,8 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
       if (!posterUrl) posterUrl = thumbUrl;
 
-      setProgress({ label: 'Saving to the database', value: 100 });
+      if (onCancel()) throw new UploadCancelledError();
+      setProgress({ label: 'Saving to the database', value: 100, detail: '', phase: 'save' });
 
       const fields = {
         title: trimmedTitle,
@@ -374,19 +533,44 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         }
       }
 
-      onSaved(saved, { isEdit });
+      abortRef.current = null;
+      onSaved(saved, {
+        isEdit,
+        compressed: compression
+          ? {
+              originalSize: compression.originalSize,
+              size: compression.file.size,
+              width: compression.width,
+              height: compression.height,
+            }
+          : null,
+      });
     } catch (err) {
       // Roll back files uploaded during this attempt so Storage does not collect orphans.
-      uploaded.forEach((item) => {
-        removeStorageObjects(item.bucket, [item.path]).catch(() => {});
-      });
-      setError(err?.message || 'Could not save the project. Please try again.');
-      setProgress({ label: '', value: 0 });
+      // On cancel we wait for the cleanup before telling the editor nothing was saved.
+      const rollbacks = uploaded.map((item) => removeStorageObjects(item.bucket, [item.path]).catch(() => {}));
+      const wasCancelled = Boolean(err?.cancelled) || signal.aborted || err instanceof UploadCancelledError;
+      if (wasCancelled) await Promise.allSettled(rollbacks);
+      abortRef.current = null;
+      setError(wasCancelled ? 'Upload cancelled. Nothing was saved.' : err?.message || 'Could not save the project. Please try again.');
+      setProgress({ label: '', value: 0, detail: '', phase: '' });
       setSaving(false);
     }
   };
 
+  /** Stop an in-flight compression or upload; handleSubmit rolls back anything already uploaded. */
+  const handleCancelSave = () => {
+    if (!saving) return;
+    setProgress((current) => ({
+      ...current,
+      label: 'Cancelling',
+      detail: 'Stopping and removing any partial upload…',
+    }));
+    abortRef.current?.abort();
+  };
+
   const savingLabel = progress.label ? `${progress.label}… ${progress.value}%` : 'Saving…';
+  const willCompressChosen = Boolean(videoFile) && needsCompression(videoFile);
 
   return (
     <div
@@ -456,7 +640,8 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                     </span>
                     <strong>Drop a video here or choose a file</strong>
                     <span>
-                      MP4 (H.264) recommended · up to {MAX_VIDEO_MB} MB · the cover frame is captured automatically
+                      MP4 (H.264) recommended · up to {MAX_SOURCE_VIDEO_MB} MB source · clips over {MAX_VIDEO_MB} MB
+                      are compressed automatically before upload · cover frame captured automatically
                     </span>
                   </div>
                 )}
@@ -492,6 +677,37 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                   {orientation === 'portrait' ? '9:16 portrait' : '16:9 landscape'}
                 </p>
               )}
+              {willCompressChosen && (
+                <p className="adm-hint adm-hint--warn" data-testid="compress-hint">
+                  <AlertTriangle size={13} aria-hidden="true" /> {formatBytes(videoFile.size)} is over the {MAX_VIDEO_MB} MB
+                  upload limit — it will be compressed in your browser to an H.264 MP4 (about{' '}
+                  {formatBytes(COMPRESS_TARGET_BYTES)} or less) when you save. Keep this tab open; large clips can take a
+                  few minutes.
+                </p>
+              )}
+              <p
+                className={`adm-hint adm-storage-hint ${storageInfo && storageInfo.remainingBytes <= 0 ? 'adm-hint--warn' : ''}`}
+                data-testid="editor-storage-hint"
+              >
+                <HardDrive size={13} aria-hidden="true" />{' '}
+                {storageInfo ? (
+                  storageInfo.remainingBytes <= 0 ? (
+                    <>
+                      Storage full: {formatBytes(storageInfo.usedBytes)} of {formatBytes(storageInfo.limitBytes)} used.
+                      Delete a project or an unused file before uploading.
+                    </>
+                  ) : (
+                    <>
+                      Storage: {formatBytes(storageInfo.usedBytes)} of {formatBytes(storageInfo.limitBytes)} used ·{' '}
+                      {formatBytes(storageInfo.remainingBytes)} free.
+                    </>
+                  )
+                ) : (
+                  <>
+                    Storage allowance: {formatBytes(STORAGE_LIMIT_BYTES)} · checking current usage…
+                  </>
+                )}
+              </p>
             </section>
 
             {/* -------------------------- thumbnail -------------------------- */}
@@ -767,9 +983,10 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
           <footer className="adm-drawer__foot">
             {saving && (
-              <div className="adm-progress" role="status" aria-live="polite">
+              <div className="adm-progress" role="status" aria-live="polite" data-testid="save-progress" data-phase={progress.phase || ''}>
                 <div className="adm-progress__head">
                   <span>{savingLabel}</span>
+                  {progress.detail && <span className="adm-progress__detail">{progress.detail}</span>}
                 </div>
                 <div className="adm-progress__track">
                   <span style={{ width: `${Math.max(4, progress.value)}%` }} />
@@ -777,13 +994,29 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
               </div>
             )}
             <div className="adm-drawer__buttons">
-              <button type="button" className="adm-btn adm-btn--ghost" onClick={onClose} disabled={saving}>
-                Cancel
-              </button>
+              {saving ? (
+                <button
+                  type="button"
+                  className="adm-btn adm-btn--ghost"
+                  onClick={handleCancelSave}
+                  data-testid="cancel-upload"
+                >
+                  <X size={15} /> Cancel upload
+                </button>
+              ) : (
+                <button type="button" className="adm-btn adm-btn--ghost" onClick={onClose}>
+                  Cancel
+                </button>
+              )}
               <button type="submit" className="adm-btn adm-btn--primary" disabled={saving || videoBusy}>
                 {saving ? (
                   <>
-                    <span className="adm-spinner" aria-hidden="true" /> {isEdit ? 'Saving…' : 'Publishing…'}
+                    <span className="adm-spinner" aria-hidden="true" />{' '}
+                    {progress.phase === 'compress' || progress.phase === 'cancel'
+                      ? 'Compressing…'
+                      : isEdit
+                        ? 'Saving…'
+                        : 'Publishing…'}
                   </>
                 ) : (
                   <>

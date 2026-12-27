@@ -1,12 +1,34 @@
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../lib/supabase';
+import { UploadCancelledError } from './compress';
 
 /**
  * Media helpers for the admin dashboard: validation, metadata probing, poster capture
- * and resumable-free direct uploads to Supabase Storage with real progress events.
+ * and direct uploads to Supabase Storage with real progress events.
  */
 
 export const MAX_VIDEO_MB = Math.max(1, Number(import.meta.env.VITE_MAX_VIDEO_MB) || 50);
 export const MAX_IMAGE_MB = Math.max(1, Number(import.meta.env.VITE_MAX_IMAGE_MB) || 10);
+/**
+ * Largest source clip the dashboard accepts. Anything above MAX_VIDEO_MB is compressed in the
+ * browser first (see lib/compress.js), so editors can pick a 100–300 MB export straight from
+ * their editing software instead of re-exporting by hand. Default: 1 GB.
+ */
+export const MAX_SOURCE_VIDEO_MB = Math.max(
+  MAX_VIDEO_MB,
+  Number(import.meta.env.VITE_MAX_SOURCE_VIDEO_MB) || 1024,
+);
+
+export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
+export const MAX_SOURCE_VIDEO_BYTES = MAX_SOURCE_VIDEO_MB * 1024 * 1024;
+/** Output size the compressor aims for: a few MB below the hard upload limit (47 MB for a 50 MB limit). */
+export const COMPRESS_TARGET_BYTES = Math.round(
+  Math.max(0.5, MAX_VIDEO_MB - Math.min(3, MAX_VIDEO_MB * 0.1)) * 1024 * 1024,
+);
+
+/** True when the chosen clip is over the upload limit and must be compressed in the browser. */
+export function needsCompression(file) {
+  return Boolean(file) && file.size > MAX_VIDEO_BYTES;
+}
 
 export const BUCKET_VIDEOS = 'project-videos';
 export const BUCKET_THUMBNAILS = 'project-thumbnails';
@@ -48,8 +70,9 @@ export function validateVideoFile(file) {
   if (!file) return 'Choose a video file.';
   const okType = VIDEO_TYPES.includes(fileType(file)) || VIDEO_EXT.includes(extensionOf(file.name));
   if (!okType) return 'Unsupported video type. Upload an MP4 (H.264), WebM or MOV file.';
-  if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
-    return `This video is ${formatBytes(file.size)}. The upload limit is ${MAX_VIDEO_MB} MB — export a web-optimised MP4 (1080p, H.264, CRF 22) and try again.`;
+  if (file.size <= 0) return 'This video file is empty. Choose a playable MP4, WebM or MOV clip.';
+  if (file.size > MAX_SOURCE_VIDEO_BYTES) {
+    return `This video is ${formatBytes(file.size)}. Source clips up to ${MAX_SOURCE_VIDEO_MB} MB are accepted (videos over ${MAX_VIDEO_MB} MB are compressed in the browser before upload) — trim it or export a smaller file and try again.`;
   }
   return null;
 }
@@ -220,21 +243,83 @@ export async function uploadToStorage({ bucket, path, file, onProgress, signal }
       } catch {
         /* keep the generic message */
       }
-      if (xhr.status === 413) message = `The file is larger than the Storage limit (${MAX_VIDEO_MB} MB in the dashboard settings).`;
-      if (xhr.status === 403) message = 'Storage refused the upload: your account is not an admin or the bucket is missing.';
-      reject(new Error(message));
+      if (xhr.status === 413) {
+        message = `Supabase Storage refused the file because it is larger than the ${MAX_VIDEO_MB} MB limit. If the clip was compressed, try again or export a smaller MP4.`;
+      }
+      if (xhr.status === 403 || xhr.status === 401) {
+        message = 'Storage refused the upload: your session expired, your account is not an admin, or the bucket is missing.';
+      }
+      if (xhr.status === 409) message = 'A file with this name already exists in Storage. Please save again to retry.';
+      const failure = new Error(message);
+      failure.status = xhr.status;
+      // Transient server throttling/errors are worth another automatic try; 4xx answers are final.
+      failure.retriable = xhr.status === 408 || xhr.status === 429 || xhr.status >= 500;
+      reject(failure);
     };
-    xhr.onerror = () => reject(new Error('Network error while uploading. Check your connection and try again.'));
-    xhr.onabort = () => reject(new Error('Upload cancelled.'));
+    xhr.onerror = () => {
+      const failure = new Error('Network error while uploading. Check your connection and try again.');
+      failure.retriable = true;
+      reject(failure);
+    };
+    xhr.ontimeout = () => {
+      const failure = new Error('The upload timed out. Check your connection and try again.');
+      failure.retriable = true;
+      reject(failure);
+    };
+    xhr.onabort = () => reject(new UploadCancelledError('Upload cancelled.'));
     if (signal) {
       if (signal.aborted) {
-        xhr.abort();
+        reject(new UploadCancelledError('Upload cancelled.'));
         return;
       }
       signal.addEventListener('abort', () => xhr.abort(), { once: true });
     }
     xhr.send(file);
   });
+}
+
+const wait = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new UploadCancelledError('Upload cancelled.'));
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      window.clearTimeout(timer);
+      reject(new UploadCancelledError('Upload cancelled.'));
+    }
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+/**
+ * uploadToStorage with automatic retries for transient failures (network drop, 5xx, 408, 429).
+ * The same object path is reused, so a retry can never leave a duplicate file behind.
+ * Cancellations and permanent errors (401/403/409/413) are re-thrown immediately.
+ */
+export async function uploadToStorageWithRetry({
+  retries = 2,
+  retryDelayMs = 1500,
+  onRetry,
+  signal,
+  ...params
+}) {
+  for (let attempt = 0; ; attempt += 1) {
+    if (signal?.aborted) throw new UploadCancelledError('Upload cancelled.');
+    try {
+      await uploadToStorage({ ...params, signal });
+      return { attempts: attempt + 1 };
+    } catch (error) {
+      if (error?.cancelled || signal?.aborted) throw new UploadCancelledError('Upload cancelled.');
+      if (!error?.retriable || attempt >= retries) throw error;
+      const delay = retryDelayMs * (attempt + 1);
+      onRetry?.({ attempt: attempt + 1, retries, delay, error });
+      await wait(delay, signal);
+    }
+  }
 }
 
 /** Public URL for an object in one of the public media buckets. */

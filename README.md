@@ -37,6 +37,8 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 - تسجيل دخول حقيقي عبر Supabase Auth، وصلاحيات كتابة محصورة في جدول `admin_users` عبر سياسات RLS على قاعدة البيانات نفسها (لا توجد كلمات مرور في كود الواجهة).
 - إضافة وتعديل وحذف المشاريع، رفع الفيديو (مع كشف المدة والأبعاد والاتجاه وغلاف تلقائي WebP) أو استبداله، العنوان والوصف والتصنيف والوسوم.
 - النشر كمسودة أو مباشرة، التمييز (Featured)، إضافة/إزالة من شريط Selected Reels، والترتيب بالسحب أو الأسهم لقسمي Work و Reels.
+- **ضغط تلقائي للفيديوهات الكبيرة قبل الرفع:** أي فيديو أكبر من 50MB (حتى 1024MB للملف الأصلي، مثل تصدير 100–300MB من برنامج المونتاج) يضغطه المتصفح نفسه إلى **MP4 (H.264 + AAC)** بحجم أقل من 50MB ثم يرفعه إلى Supabase Storage — بدون أي خدمة خارجية أو تكلفة. يظهر تقدّم حقيقي بالنسبة المئوية، وزر **Cancel upload** لإلغاء الضغط أو الرفع، وإعادة محاولة تلقائية عند انقطاع الشبكة، وتراجع كامل (حذف أي ملف جزئي) عند الفشل أو الإلغاء. يحتاج متصفحًا يدعم WebCodecs (Chrome / Edge حديث على كمبيوتر).
+- **لوحة Storage في لوحة التحكم:** إجمالي المستخدَم من الحد المسموح (`VITE_STORAGE_LIMIT_MB`، افتراضيًا 1000MB تحت سقف الخطة المجانية 1GB)، عدد الفيديوهات، المساحة الحرة، حجم الصور المصغّرة، حجم كل فيديو وتاريخه والمشروع المرتبط به، معاينة أي ملف، وحذف الملفات غير المرتبطة بأي مشروع. **الرفع يُمنع قبل بدايته** برسالة واضحة إذا كان سيتجاوز الحد المسموح، مع تحذير عند بلوغ 90% منه. مساحة التخزين الفعلية المستخدمة حاليًا في مشروع Supabase الحقيقي ظاهرة في اللوحة.
 - الموقع العام يقرأ المشاريع **المنشورة** فقط من قاعدة البيانات؛ المشروع المنشور يظهر تلقائيًا، وإذا لم تُضبط متغيرات Supabase يعمل الموقع ببياناته المضمّنة (18 مشروعًا) وتُظهر `/admin/` خطوات الإعداد.
 - النشر على GitHub Pages جاهز عبر `.github/workflows/deploy.yml`.
 
@@ -114,12 +116,16 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 │  ├─ App.jsx · main.jsx · index.css
 ├─ admin/index.html         /admin/ dashboard page (separate Vite entry)
 ├─ src/admin/               Admin dashboard app (AdminApp, components, lib, admin.css)
+│  ├─ lib/compress.js       in-browser video compression (mediabunny + WebCodecs → H.264/AAC MP4 ≤ 47 MB)
+│  ├─ lib/storage.js        Storage usage listing + headroom check (blocks uploads over VITE_STORAGE_LIMIT_MB)
+│  ├─ lib/upload.js         validation, XHR upload with progress + retry/cancel, poster capture
+│  └─ components/StoragePanel.jsx   Storage panel: usage meter, per-video sizes, preview, orphan cleanup
 ├─ src/lib/                 supabase.js · projectMapper.js · media.js   live data layer
 ├─ supabase/
 │  ├─ schema.sql            tables, RLS policies, reorder RPC, storage buckets
 │  └─ seed.sql              the 18 bundled projects (generated)
 ├─ .github/workflows/deploy.yml   build + deploy to GitHub Pages
-├─ .env.example             VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (+ optional)
+├─ .env.example             VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (+ optional upload/storage limits)
 ├─ ADMIN_SETUP.ar.md        دليل لوحة التحكم وإعداد Supabase (بالعربية)
 ├─ index.html
 ├─ package.json · vite.config.js
@@ -255,6 +261,15 @@ The **production build** (`dist/`, served with `npm.cmd run preview`) was checke
 - **Deployed site on GitHub Pages** (<https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/>, workflow run #2, commit `475ec28`): **17/17 checks passed** — page + assets served under `/omar-yasser-portfolio/`, live rows fetched from the hosted Supabase REST API, 18 work / 8 reels / 6 motion in seed order, every poster/thumbnail resolves under the base path with zero failed requests, thumbnail 200 + video range request 206, `/admin/` renders the real login, wrong password rejected, real admin login shows 18 rows with stats `18 / 18 / 00 / 06 / 08`, session survives reload, sign-out clears it and `/admin/` stays locked.
   - The first deployment exposed a real sub-path bug: `resolveMediaUrl()` was applied twice to mapped projects (mapper → player/video card), producing `/omar-yasser-portfolio/omar-yasser-portfolio/assets/…` 404s for posters. `resolveMediaUrl()` is now idempotent (a path already starting with the base is returned unchanged); the fix was verified locally at the sub-path and on the live site.
 - **Deployed admin — real create/delete**: the full create → publish → public-site → delete flow (same suite as the real-Supabase run above) was repeated against the live GitHub Pages `/admin/` and passed — a project created from the deployed dashboard uploaded its clip + auto poster to Supabase Storage, appeared on the live public site, and was deleted again with its Storage objects.
+- **In-browser compression + Storage allowance (real Supabase project, production build)** — pure logic **35/35** (bitrate/resolution planner, validation, headroom decisions, filenames) and Playwright E2E **66/66**:
+  - 472 KB MP4 uploaded directly byte-for-byte (no re-encode), and a simulated network drop was retried automatically (1/2) on the same path and succeeded.
+  - 94 MB portrait clip (1080×1920, 28 s) → compressed in the browser to **36.4 MB** (H.264 + AAC, 1080×1920, 28.01 s, 2 passes because pass 1 landed at 48.8 MB, above the 47 MB target) → uploaded → played on the public site (desktop + mobile 390×844 emulation) from Supabase Storage; 163–214 s total (compress + upload + save) across runs on the 4-core test machine with software encoding.
+  - 270 MB landscape clip (1920×1080, 60 s) → compressed to **43.5 MB** (H.264 + AAC, 1920×1080, 60.01 s, 1 pass) → uploaded → played; 163–187 s.
+  - Real progress per phase (compress → upload → save), public URLs answer `Range` with 206, full downloads are byte-exact, and the public page still makes 0 video requests on load.
+  - **Cancel** during compression and during an in-flight upload stops the work, shows “Upload cancelled. Nothing was saved.”, creates no row and leaves no file in Storage.
+  - **Storage panel**: used / video count / free space / per-video sizes and “Used by …” badges match the real bucket contents; Preview modal streams the exact stored file; orphan (unreferenced) files show as *Unused file* and can be deleted; referenced files offer no Delete. Deleting the 3 temporary projects returned Postgres (19 rows) and both buckets (44.70 MB + 26 KB) to the exact baseline.
+  - **Allowance enforcement** with small limits on the same real data (**8/8** + **7/7** checks): `VITE_STORAGE_LIMIT_MB=45` → “Used of 45.0 MB allowance · 44.7 MB · 283 KB free” + amber 99% warning + editor shows `Storage: 44.7 MB of 45.0 MB used · 283 KB free.` + upload blocked before it starts (“Not enough storage: this upload needs 0.48 MB but only 0.28 MB is free (44.7 MB of 45.0 MB used)”); `VITE_STORAGE_LIMIT_MB=1` → red “Storage limit reached — new uploads are blocked” banner + “Storage full: 44.7 MB of 1.0 MB used.” in the editor + upload blocked. No upload request is sent and no row is created in either case.
+  - No access tokens or secrets are present in `dist/` (only the public anon/publishable key that the live site already ships).
 
 > Note: pausing/rewinding a streaming preview cancels pending HTTP range requests in the browser (`net::ERR_ABORTED` on the range request). That is normal media behaviour, not a console error.
 
