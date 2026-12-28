@@ -73,9 +73,58 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 ### Video behaviour
 
 - Native HTML5 `<video>` with `preload="none"`; **no `.mp4` is requested on initial load**.
+- Posters are lazy-loaded with an `IntersectionObserver` (`rootMargin: '320px'`), vertically and inside the horizontal reels carousel, so only cards near the viewport fetch their poster on first load; every other card fetches its poster as it approaches the viewport (all 32 posters return 200 after a full scroll + carousel walk).
 - Card previews load their `src` only when the card is hovered **while in the viewport** (IntersectionObserver). Touch devices skip previews entirely and open the player on tap.
 - Only **one** preview plays at a time; leaving a card or scrolling it offscreen pauses and rewinds it.
 - The showreel hover uses a tiny `showreel-preview.mp4`; the full 24 MB `showreel.mp4` is only fetched when the player opens.
+
+---
+
+## SEO & discoverability
+
+The public portfolio is a **single indexable page** (`https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/`); the admin dashboard and the 404 page are deliberately excluded.
+
+### What was added
+
+- **`index.html` head** — unique title + meta description, `author`, `robots` / `googlebot` (`index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1`), `theme-color`, **real Google Search Console verification meta tag** (`google-site-verification`), canonical URL, Open Graph (`profile` type, title, description, URL, site name, locale, 1200×630 `og-cover.jpg` with alt) and Twitter `summary_large_image` cards, plus the generated PNG/Apple touch icons and web manifest.
+- **Structured data (JSON-LD `@graph`)** — `ProfilePage` ↔ `Person` (Omar Yasser / عمر ياسر, job title, real `tel:` phones, `knowsAbout`, Facebook + TikTok `sameAs` — no generic Instagram) ↔ `WebSite`. Nothing invented: no fake reviews, ratings, projects, awards or qualifications.
+- **Crawler / no-JS fallback** — a styled `<noscript>` block with a real H1, section headings, real work titles, About summary, services and working `tel:` / WhatsApp links.
+- **`public/robots.txt`** — allows crawling and points to `https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/sitemap.xml`. GitHub Pages serves it at the sub-path only; the host root `https://omaromaryasser6-cyber.github.io/robots.txt` returns 404, which means no crawl restrictions at host level either.
+- **`public/sitemap.xml`** — one URL (the canonical homepage), `lastmod`, and two `image:image` entries (`omar.webp`, `og-cover.jpg`). No `admin/`, no `404.html`.
+- **`404.html`** (repo root, deployed to the Pages root) — branded not-found page with `noindex, follow`, base-aware links and no JS dependency; GitHub Pages serves it with a real HTTP 404 status.
+- **`admin/index.html`** keeps `noindex, nofollow, noarchive`.
+- **`public/humans.txt`**, **`public/site.webmanifest`**, **`public/icons/*`**, **`public/assets/social/og-cover.jpg`**.
+- **`scripts/seo-check.mjs`** (`npm.cmd run seo:check`) — 36 checks on the built `dist/` (head tags, JSON-LD, canonical, sitemap, robots, 404, admin noindex, local link integrity, noscript anchors…). It runs in CI as the **“Validate SEO files and metadata”** step before deploy.
+- **Performance** — lazy poster loading in `SmartVideo` (see *Video behaviour*), `<link rel="preload" as="image" fetchpriority="high">` for the hero portrait, and `preconnect` / `dns-prefetch` to the Supabase origin; 0 video requests on first load is unchanged.
+
+### Google Search Console — actual status (28 Dec 2026)
+
+| Item | Result |
+|------|--------|
+| Property | URL-prefix `https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/` |
+| Ownership | **Verified automatically** via the HTML tag method (`<meta name="google-site-verification" content="fhcHSBVVxX3FR_SvCnUvyhu33ldvAQO4Z9KkBBdEu50" />` is live in `<head>`) |
+| Sitemap | `sitemap.xml` **submitted successfully** (confirmation shown in GSC), table row: type `غير معروف` / `Unknown`, submitted 28/12/2026, status **“Couldn't fetch”** / «تعذّر جلب الملف», 0 discovered URLs. The file itself is live: HTTP 200, `application/xml`, valid XML (checked with Python ElementTree and Googlebot user-agent). New properties often show this on the first fetch attempt; Google retries automatically — re-check and re-submit from **Indexing → Sitemaps** if it is still “Couldn't fetch” after 24–48 h. |
+| URL inspection (homepage) | “URL is not on Google / Page is not indexed / Google couldn't recognize the URL” (expected for a brand-new property) |
+| Indexing request | **Requested** — «تمّت إضافة عنوان URL إلى إحدى قوائم انتظار الزحف ذات الأولوية». Indexing itself is decided by Google and typically takes days. |
+
+### Validations (all run on the live site)
+
+| Tool | Result |
+|------|--------|
+| [W3C Nu HTML Checker](https://validator.w3.org/nu/?doc=https%3A%2F%2Fomaromaryasser6-cyber.github.io%2Fomar-yasser-portfolio%2F) | Homepage, `404.html`, `admin/` → **0 errors, 0 warnings** |
+| [Schema.org validator](https://validator.schema.org/#url=https%3A%2F%2Fomaromaryasser6-cyber.github.io%2Fomar-yasser-portfolio%2F) | **0 errors, 0 warnings**, 1 valid triple group (`ProfilePage`) |
+| [Google Rich Results Test](https://search.google.com/test/rich-results/result?id=jm63pZ8rRr3TXrFi1PK8kw) | **1 valid item** detected — «صفحة الملف الشخصي» (Profile page), crawled successfully 28/12/2026 12:28:26 PM |
+| [PageSpeed Insights — mobile](https://pagespeed.web.dev/analysis/https-omaromaryasser6-cyber-github-io-omar-yasser-portfolio/4x99t135usl4c351g9ylda?form_factor=mobile) | **Performance 88 · Accessibility 96 · Best Practices 100 · SEO 100** — FCP 1.8 s, LCP 3.3 s, TBT 210 ms, CLS 0.001, SI 2.4 s (Moto G Power emulation, Slow 4G, Lighthouse 13.9.0, 28 Dec 2026 12:30 PM) |
+| [PageSpeed Insights — desktop](https://pagespeed.web.dev/analysis/https-omaromaryasser6-cyber-github-io-omar-yasser-portfolio/4x99t135usl4c351g9ylda?form_factor=desktop) | **Performance 90 · Accessibility 96 · Best Practices 100 · SEO 100** — FCP 0.4 s, LCP 0.8 s, TBT 250 ms, CLS 0.002, SI 0.9 s |
+| [CI workflow run #6](https://github.com/omaromaryasser6-cyber/omar-yasser-portfolio/actions/runs/52274393430) (commit `8477e4f`) | Build ✓ · Validate SEO files and metadata (36/36) ✓ · Deploy to GitHub Pages ✓ |
+
+> PageSpeed notes: the remaining performance gap is mostly things GitHub Pages does not let us change (short `Cache-Control` on static assets — “Use efficient cache lifetimes” ~370 KiB) plus main-thread work from the animation stack. The PageSpeed API (`runPagespeed`) answered **HTTP 429 Too Many Requests** from this network without an API key, so the numbers above are from the live pagespeed.web.dev report of the same timestamp. Accessibility 96: the report flags minor contrast/label items; no layout or content change was made for it.
+
+### SEO verification runs
+
+- `npm.cmd run seo:check` → **36/36 passed** (build-time, also in CI).
+- Local production build QA (`vite preview` under `/omar-yasser-portfolio/`) → **27/27 passed**: rendered head/JSON-LD, live Supabase data, 0 video requests on load, lazy posters (all 32 return 200 after scroll + carousel walk), modal playback, mobile 375 px no overflow, no-JS fallback, 404 page, admin login screen, 0 unexpected console errors.
+- Live GitHub Pages E2E → **20/20 passed**: static + rendered head, all 12 SEO files/assets HTTP 200 with correct content types, sitemap/robots contents, JSON-LD graph, 18 work / 8 reels / 6 motion from Supabase, 0 video requests on load, lazy posters, project modal, mobile 375 px, no-JS fallback, unknown URL → **HTTP 404** with branded `noindex, follow` page, admin `noindex` + read-only sign-in (18 rows, Storage panel) + sign-out, 0 unexpected console errors.
 
 ---
 
@@ -84,8 +133,10 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 ```
 .
 ├─ public/
-│  ├─ favicon.svg
+│  ├─ favicon.svg · robots.txt · sitemap.xml · humans.txt · site.webmanifest
+│  ├─ icons/                favicon 32/48/96, apple-touch-icon 180, app icons 192/512
 │  └─ assets/
+│     ├─ social/og-cover.jpg  1200×630 Open Graph / Twitter card
 │     ├─ videos/            web-optimised MP4s (H.264 + AAC, faststart)
 │     │  ├─ showreel.mp4            ← PLACEHOLDER reel (replace me)
 │     │  ├─ showreel-preview.mp4    ← short low-bitrate hover preview
@@ -96,7 +147,8 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 │        └─ projects/               19 WebP thumbnails
 ├─ scripts/
 │  ├─ prepare_media.py      ffmpeg pipeline: originals → public/assets
-│  └─ build_showreel.py     renders the placeholder showreel + preview + posters
+│  ├─ build_showreel.py     renders the placeholder showreel + preview + posters
+│  └─ seo-check.mjs         36-check SEO validator for dist/ (npm run seo:check, runs in CI)
 ├─ src/
 │  ├─ data/
 │  │  ├─ site.js            nav, contact links, SHOWREEL config, services
@@ -114,6 +166,7 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 │  ├─ sections/             Hero, Showreel, Reels, Motion, Work, About, Services, Contact
 │  ├─ styles/               tokens, base, layout, sections, responsive, index
 │  ├─ App.jsx · main.jsx · index.css
+├─ 404.html                 branded not-found page (noindex, follow; built as a Vite entry)
 ├─ admin/index.html         /admin/ dashboard page (separate Vite entry)
 ├─ src/admin/               Admin dashboard app (AdminApp, components, lib, admin.css)
 │  ├─ lib/compress.js       in-browser video compression (mediabunny + WebCodecs → H.264/AAC MP4 ≤ 47 MB)
@@ -283,5 +336,6 @@ The **production build** (`dist/`, served with `npm.cmd run preview`) was checke
 
 ## Notes
 
+- **Portfolio data state (28 Dec 2026):** the live site reads **18 published projects** from Supabase (18 work / 8 reels / 6 motion = 32 cards) and the `project-videos` bucket is empty. Earlier verification runs in this file that mention 19 rows, the «مزاكره» project or 44.7 MB in Storage describe the state at that time; the row and stored clip were removed later outside the SEO work, and no portfolio data was modified during the SEO/GSC work.
 - `window.__lenis` is exposed **only in dev mode** (`import.meta.env.DEV`) to make scrolling easy to drive from DevTools or tests; it is removed on destroy and absent from production builds.
 - `reference.mp4` in the root is an older portfolio reference and is not referenced anywhere in the app.

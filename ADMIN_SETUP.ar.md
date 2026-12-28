@@ -396,3 +396,51 @@ npm.cmd run dev
 | `src/admin/components/StoragePanel.jsx` | لوحة Storage: المستخدَم/الحرة، حجم كل فيديو، المعاينة، حذف الملفات غير المستخدمة |
 | `admin/index.html` | صفحة `/admin/` (لا تُضمَّن في حزمة الموقع العام) |
 | `src/lib/supabase.js` · `src/lib/projectMapper.js` | قراءة المشاريع المنشورة في الموقع العام |
+
+---
+
+## 16) تحسين محركات البحث (SEO) وGoogle Search Console
+
+### إيه اللي اتضاف في الموقع
+
+- **صفحة عامة واحدة قابلة للفهرسة** فقط: `https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/`. لوحة `/admin/` محتفظة بـ `noindex, nofollow, noarchive`، وصفحة `404.html` عليها `noindex, follow` وبترجع بحالة HTTP 404 حقيقية من GitHub Pages.
+- **وسوم `<head>` في `index.html`:** عنوان ووصف فريدين، `robots` / `googlebot`، الكانونيكال، Open Graph وTwitter Card بصورة غلاف `public/assets/social/og-cover.jpg` (1200×630)، أيقونات PNG/Apple، وملف `site.webmanifest`.
+- **وسم تحقق Google Search Console الحقيقي:** `<meta name="google-site-verification" content="fhcHSBVVxX3FR_SvCnUvyhu33ldvAQO4Z9KkBBdEu50" />` — **ما تحذفوش** لأنه مربوط بملكية الموقع في Search Console.
+- **بيانات منظمة JSON-LD:** `ProfilePage` ↔ `Person` (Omar Yasser / عمر ياسر، المسمى الوظيفي، أرقام الهاتف الحقيقية، Facebook وTikTok) ↔ `WebSite` — بدون أي معلومات مُختلقة.
+- **بديل بدون جافاسكريبت (`<noscript>`):** عنوان رئيسي وسيكشنز وأسماء أعمال حقيقية وروابط تواصل شغّالة.
+- **`public/robots.txt`** بيسمح بالزحف وبيشاور على `https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/sitemap.xml`. ملف `robots.txt` على جذر الدومين (`https://omaromaryasser6-cyber.github.io/robots.txt`) بيرجع 404 لأن GitHub Pages بيخدم الملفات من داخل المستودع فقط — يعني مفيش أي قيود زحف على مستوى الدومين.
+- **`public/sitemap.xml`:** رابط واحد (الصفحة الرئيسية) + تاريخ آخر تعديل + صورتين. مفيش `admin/` ولا `404.html`.
+- **`public/humans.txt`، `public/site.webmanifest`، `public/icons/*`، `public/assets/social/og-cover.jpg`، `404.html`.**
+- **`scripts/seo-check.mjs`:** 36 فحصًا على `dist/` بعد البناء (`npm.cmd run seo:check`)، وبيتشغّل تلقائيًا في GitHub Actions قبل النشر (خطوة “Validate SEO files and metadata”).
+- **الأداء:** البوسترات في `SmartVideo` بقت تتحمّل بشكل تدريجي (Lazy) مع `IntersectionObserver` — أول تحميل للصفحة مازال **صفر طلبات فيديو**، والصور المصغّرة للكروت البعيدة بتتحمّل أول ما تقرب من الشاشة. ومعاها `preload` لصورة البروفايل و`preconnect` لـ Supabase.
+
+### نتيجة Google Search Console الفعلية (28 ديسمبر 2026)
+
+| البند | النتيجة |
+|-------|---------|
+| الملكية (Property) | بادئة عنوان URL: `https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/` |
+| إثبات الملكية | **تم التحقق تلقائيًا** بطريقة «علامة HTML» — الوسم موجود لايف جوه `<head>` |
+| ملف خريطة الموقع | `sitemap.xml` **اتقدّم بنجاح** (ظهرت رسالة «تم إرسال ملف خريطة الموقع بنجاح»)، لكن الجدول لسه بيقول: النوع «غير معروف»، تاريخ الإرسال 28/12/2026، الحالة **«تعذّر جلب الملف»**، 0 رابط مكتشف. الملف نفسه شغّال: HTTP 200 و`application/xml` وXML سليم. ده بيحصل كتير مع المواقع الجديدة في أول محاولة جلب، وGoogle بيعيد المحاولة لوحده — **راجع Indexing → Sitemaps تاني بعد 24–48 ساعة، ولو لسه «تعذّر جلب الملف» اضغط Submit تاني.** |
+| فحص الصفحة الرئيسية | «عنوان URL غير متوفّر على محرّك بحث Google / لم تتم فهرسة هذه الصفحة» — طبيعي لموقع جديد لسه متضاف. |
+| طلب الفهرسة | **تم الطلب** وظهرت رسالة «تمّت إضافة عنوان URL إلى إحدى قوائم انتظار الزحف ذات الأولوية». الفهرسة نفسها قرار Google وبتاخد من أيام لأسبوعين عادةً. |
+
+### نتائج الاختبارات (كلها على الموقع المنشور لايف)
+
+| الأداة | النتيجة |
+|--------|---------|
+| [W3C HTML Validator](https://validator.w3.org/nu/?doc=https%3A%2F%2Fomaromaryasser6-cyber.github.io%2Fomar-yasser-portfolio%2F) | الرئيسية + `404.html` + `admin/` → **0 أخطاء، 0 تحذيرات** |
+| [Schema.org Validator](https://validator.schema.org/#url=https%3A%2F%2Fomaromaryasser6-cyber.github.io%2Fomar-yasser-portfolio%2F) | **0 أخطاء، 0 تحذيرات**، مجموعة `ProfilePage` صالحة |
+| [اختبار النتائج الغنية (Rich Results Test)](https://search.google.com/test/rich-results/result?id=jm63pZ8rRr3TXrFi1PK8kw) | **عنصر واحد صالح**: «صفحة الملف الشخصي» (Profile page)، وتم الزحف بنجاح 28/12/2026 الساعة 12:28:26 م |
+| [PageSpeed Insights — موبايل](https://pagespeed.web.dev/analysis/https-omaromaryasser6-cyber-github-io-omar-yasser-portfolio/4x99t135usl4c351g9ylda?form_factor=mobile) | **الأداء 88 · إمكانية الوصول 96 · أفضل الممارسات 100 · SEO 100** — FCP 1.8 ث، LCP 3.3 ث، TBT 210 مللي ث، CLS 0.001 |
+| [PageSpeed Insights — ديسكتوب](https://pagespeed.web.dev/analysis/https-omaromaryasser6-cyber-github-io-omar-yasser-portfolio/4x99t135usl4c351g9ylda?form_factor=desktop) | **الأداء 90 · إمكانية الوصول 96 · أفضل الممارسات 100 · SEO 100** — FCP 0.4 ث، LCP 0.8 ث، TBT 250 مللي ث، CLS 0.002 |
+| [Workflow رقم #6](https://github.com/omaromaryasser6-cyber/omar-yasser-portfolio/actions/runs/52274393430) (الالتزام `8477e4f`) | البناء ✓ · «Validate SEO files and metadata» (36/36) ✓ · النشر على GitHub Pages ✓ |
+
+> ملاحظات PageSpeed: أغلب فرق الأداء المتبقي سببه إن GitHub Pages مش بيسمح بالتحكم في مدة الكاش (الملفات بتتخزن ~600 ثانية بس)، بالإضافة لشغل الـ JavaScript بتاع الأنيميشن. الـ API الرسمي لـ PageSpeed رجّع **HTTP 429 Too Many Requests** من الشبكة دي بدون مفتاح API، فالأرقام فوق مأخوذة من تقرير pagespeed.web.dev الحقيقي في نفس التوقيت. درجة إمكانية الوصول 96 بسبب ملاحظات بسيطة (تباين ألوان/تسميات) وما اتعملش أي تغيير في التصميم عشانها.
+
+### اختبارات آلية إضافية
+
+- `npm.cmd run seo:check` → **36/36** (وقت البناء، وبتشتغل في CI).
+- اختبار النسخة المحلية من الإنتاج → **27/27**: وسوم `<head>` بعد تشغيل React، الـ JSON-LD، بيانات Supabase الحيّة، صفر طلبات فيديو عند التحميل، البوسترات الـ 32 كلها 200 بعد التمرير وتقليب الريلز، المودال، موبايل 375px من غير Overflow، نسخة بدون جافاسكريبت، صفحة 404، شاشة دخول الأدمن، وصفر أخطاء Console غير متوقعة.
+- اختبار الموقع المنشور لايف → **20/20**: كل ملفات SEO بترجع 200 بنوع المحتوى الصحيح، `sitemap.xml` و`robots.txt`، الـ JSON-LD، 18 عمل / 8 ريلز / 6 موشن من Supabase، صفر طلبات فيديو عند التحميل، رابط غير موجود → **404** حقيقي بصفحة `noindex, follow`، ولوحة `/admin/` بـ `noindex` مع تسجيل دخول للقراءة فقط (18 صف + لوحة Storage) وتسجيل خروج، بدون أخطاء Console غير متوقعة.
+
+> **ملاحظة عن البيانات (28/12/2026):** الموقع المنشور بيعرض حاليًا **18 مشروعًا منشورًا** (18 عمل / 8 ريلز / 6 موشن = 32 كارت) ودلو `project-videos` فاضي. الأرقام القديمة في هذا الملف اللي بتذكر 19 صفًا أو مشروع «مزاكره» أو 44.7MB في Storage كانت حالة وقتها؛ الصف والفيديو اتشالوا بعد كده من خارج شغل الـ SEO، ومفيش أي بيانات في Supabase اتعدّلت أثناء شغل الـ SEO.
