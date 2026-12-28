@@ -15,6 +15,8 @@ export default function SmartVideo({ src, poster, className = '', showBadge = tr
   const videoRef = useRef(null);
   const inViewRef = useRef(false);
   const [inView, setInView] = useState(false);
+  // Posters are lazy-loaded just before a card scrolls into view (saves ~1 MB of image requests on first load).
+  const [posterShown, setPosterShown] = useState(false);
   const [status, setStatus] = useState('idle');
   const resolvedSrc = resolveMediaUrl(src);
   const resolvedPoster = resolveMediaUrl(poster);
@@ -26,13 +28,17 @@ export default function SmartVideo({ src, poster, className = '', showBadge = tr
       ([entry]) => {
         inViewRef.current = entry.isIntersecting;
         setInView(entry.isIntersecting);
-        if (!entry.isIntersecting) {
+        if (entry.isIntersecting) {
+          setPosterShown(true);
+        } else {
           const video = videoRef.current;
           if (video && !video.paused) video.pause();
           setStatus('idle');
         }
       },
-      { threshold: 0.2 },
+      // Start loading the poster a little before the card enters the viewport (vertically and inside the
+      // horizontal reels carousel) so it never pops in visibly.
+      { rootMargin: '320px', threshold: 0.01 },
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -142,7 +148,7 @@ export default function SmartVideo({ src, poster, className = '', showBadge = tr
       <video
         ref={videoRef}
         className="smart-video__el"
-        poster={resolvedPoster}
+        poster={posterShown ? resolvedPoster : undefined}
         preload="none"
         muted
         loop

@@ -52,6 +52,9 @@ jobs:
           VITE_STORAGE_LIMIT_MB: ${{ vars.VITE_STORAGE_LIMIT_MB }}
         run: npm run build
 
+      - name: Validate SEO files and metadata
+        run: npm run seo:check
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 

@@ -1,0 +1,13 @@
+/* TEAM */
+Owner: Omar Yasser
+Role: Video Editor & Motion Graphics Designer
+Contact: https://wa.me/201129609053
+Site: https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/
+
+/* SITE */
+Language: English
+Doctype: HTML5
+Standards: HTML5, CSS3, JavaScript
+Components: React, Vite, GSAP, Lenis, Supabase
+Assets: Self-hosted fonts, locally served video, WebP posters and thumbnails
+Last update: 2026-12-28

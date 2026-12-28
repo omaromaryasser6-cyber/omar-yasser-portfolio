@@ -1,0 +1,15 @@
+# robots.txt — Omar Yasser Portfolio (GitHub Pages project site)
+# Public portfolio: https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/
+
+User-agent: *
+Allow: /
+
+# The private admin dashboard at /admin/ is intentionally excluded with
+# <meta name="robots" content="noindex, nofollow, noarchive"> instead of a
+# Disallow rule, so search engines can crawl it and see the noindex directive.
+#
+# Note: on a GitHub Pages project site this file is served under
+# /omar-yasser-portfolio/robots.txt. The sitemap below is submitted directly
+# in Google Search Console, which does not depend on the host-root robots.txt.
+
+Sitemap: https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/sitemap.xml

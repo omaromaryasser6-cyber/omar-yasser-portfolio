@@ -65,7 +65,9 @@ export default function About() {
           </Reveal>
 
           <Reveal as="p" className="about__text" delay={0.14}>
-            I focus on storytelling, creative editing, motion design, sound design, and cinematic presentation.
+            I focus on storytelling, creative editing, motion design, sound design, and cinematic presentation. My
+            portfolio brings together commercial edits, social media reels, promotional videos and motion graphics —
+            each built around a clear idea, deliberate pacing and a rhythm that keeps viewers watching.
           </Reveal>
 
           <Reveal className="about__focus" delay={0.2}>

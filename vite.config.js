@@ -5,9 +5,10 @@ import react from '@vitejs/plugin-react';
 const fromRoot = (path) => fileURLToPath(new URL(path, import.meta.url));
 
 /**
- * Two entry points are built:
+ * Three entry points are built:
  *   index.html        → the public portfolio
  *   admin/index.html  → the admin dashboard, served at <base>/admin/
+ *   404.html          → static not-found page served by GitHub Pages (noindex)
  *
  * VITE_BASE lets the same build target both a root domain (custom domain / user site)
  * and a GitHub Pages project site ("/<repo>/"). Keep the trailing slash.
@@ -36,6 +37,7 @@ export default defineConfig(({ mode }) => {
         input: {
           main: fromRoot('index.html'),
           admin: fromRoot('admin/index.html'),
+          notFound: fromRoot('404.html'),
         },
       },
     },
