@@ -14,7 +14,21 @@ import {
 import { CATEGORIES } from '../../data/projects';
 import { resolveMediaUrl } from '../../lib/media';
 import { insertProject, updateProjectRow, removeStorageObjects } from '../lib/adminApi';
-import { UploadCancelledError, compressVideoToLimit, compressionSupport } from '../lib/compress';
+import {
+  AUTO_TARGET,
+  COMPRESSION_TARGETS,
+  CompressionQualityError,
+  QUALITY_LABELS,
+  UploadCancelledError,
+  analyzeVideoContent,
+  compressVideoToLimit,
+  compressionSupport,
+  compressionTargetsWithin,
+  getCompressionTarget,
+  needsCompressionForTarget,
+  pickCompressionSettings,
+  resolveAutoTargetBytes,
+} from '../lib/compress';
 import { STORAGE_LIMIT_BYTES, evaluateStorageHeadroom, getStorageUsage } from '../lib/storage';
 import {
   BUCKET_THUMBNAILS,
@@ -27,7 +41,6 @@ import {
   capturePosterFrame,
   formatBytes,
   formatDurationLabel,
-  needsCompression,
   publicStorageUrl,
   readVideoMetadata,
   safeFileName,
@@ -37,6 +50,19 @@ import {
 } from '../lib/upload';
 
 const CATEGORY_OPTIONS = CATEGORIES.filter((category) => category.id !== 'all');
+
+/** Highest preset the configured upload ceiling allows (47 MB with the default 50 MB cap). */
+const MAX_COMPRESSION_TARGET_BYTES = Math.min(
+  COMPRESSION_TARGETS[COMPRESSION_TARGETS.length - 1].bytes,
+  COMPRESS_TARGET_BYTES,
+  MAX_VIDEO_BYTES,
+);
+const COMPRESSION_TARGET_OPTIONS = compressionTargetsWithin(MAX_COMPRESSION_TARGET_BYTES);
+const SMALLEST_TARGET_BYTES = COMPRESSION_TARGET_OPTIONS[0]?.bytes || 500 * 1024;
+const CONTENT_TIER_LABELS = { low: 'Calm', medium: 'Balanced', high: 'Busy' };
+const compressionKeyFor = (file, targetBytes, contentTier) =>
+  `${file?.name || ''}:${file?.size || 0}:${file?.lastModified || 0}|${Math.round(targetBytes)}|${contentTier || 'medium'}`;
+const targetIdForBytes = (bytes) => COMPRESSION_TARGETS.find((target) => target.bytes === bytes)?.id || null;
 
 const nextSortOrder = (items) => (items.reduce((max, item) => Math.max(max, Number(item.sort_order) || 0), 0) + 10);
 const nextReelsOrder = (items) =>
@@ -79,6 +105,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
   const [videoMeta, setVideoMeta] = useState(null);
   const [videoBusy, setVideoBusy] = useState(false);
 
+  // Adaptive compression: target size, sampled content profile, before-upload comparison.
+  const [compressTarget, setCompressTarget] = useState(AUTO_TARGET);
+  const [compressSupport, setCompressSupport] = useState(null);
+  const [contentInfo, setContentInfo] = useState(null);
+  const [contentBusy, setContentBusy] = useState(false);
+  const [compareResult, setCompareResult] = useState(null);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareProgress, setCompareProgress] = useState({ value: 0, label: '', detail: '' });
+
   const [thumbSource, setThumbSource] = useState(project?.thumbnail_url || project?.poster_url ? 'existing' : 'none');
   const [thumbFile, setThumbFile] = useState(null);
   const [thumbPreview, setThumbPreview] = useState(
@@ -98,9 +133,12 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
   const thumbSourceRef = useRef(thumbSource);
   const objectUrls = useRef([]);
   const abortRef = useRef(null);
-  // Result of the last in-browser compression, keyed by the source File. Lets a retry after a
-  // failed thumbnail upload / database write skip compressing the same clip again.
+  // Result of the last in-browser compression (compare preview or a failed save), keyed by the
+  // source File + target size + content tier. Lets a retry or the final save skip re-encoding.
   const compressedRef = useRef(null);
+  const contentAbortRef = useRef(null);
+  const compareAbortRef = useRef(null);
+  const compareUrlRef = useRef('');
 
   thumbSourceRef.current = thumbSource;
   videoPreviewRef.current = videoPreview;
@@ -136,6 +174,9 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     const urls = objectUrls.current;
     return () => {
       abortRef.current?.abort();
+      contentAbortRef.current?.abort();
+      compareAbortRef.current?.abort();
+      if (compareUrlRef.current) URL.revokeObjectURL(compareUrlRef.current);
       urls.forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
@@ -174,6 +215,100 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     return url;
   };
 
+  /* ------------------------ compression planning ------------------------ */
+  const pendingThumb = thumbSource === 'manual' || thumbSource === 'auto' ? thumbFile : null;
+  const pendingThumbBytes = pendingThumb?.size || 0;
+  const storedHeadroomBytes = storageInfo
+    ? Math.max(0, storageInfo.remainingBytes - pendingThumbBytes)
+    : MAX_COMPRESSION_TARGET_BYTES;
+  const autoTargetBytes = resolveAutoTargetBytes({
+    headroomBytes: storedHeadroomBytes,
+    maxBytes: MAX_COMPRESSION_TARGET_BYTES,
+  });
+  const explicitTarget = compressTarget === AUTO_TARGET ? null : getCompressionTarget(compressTarget);
+  const explicitTargetAllowed = Boolean(explicitTarget && explicitTarget.bytes <= MAX_COMPRESSION_TARGET_BYTES + 1);
+  const chosenTargetBytes =
+    compressTarget === AUTO_TARGET ? autoTargetBytes : explicitTargetAllowed ? explicitTarget.bytes : null;
+  const chosenTargetId =
+    compressTarget === AUTO_TARGET ? targetIdForBytes(autoTargetBytes) : explicitTargetAllowed ? explicitTarget.id : null;
+  const chosenTargetLabel = chosenTargetId
+    ? getCompressionTarget(chosenTargetId)?.label || formatBytes(chosenTargetBytes || 0)
+    : null;
+  const contentTierKey = contentInfo?.tier || 'medium';
+
+  const compressionPlan = useMemo(() => {
+    if (!videoFile || !videoMeta || !chosenTargetBytes) return null;
+    if (!(videoMeta.duration > 0) || !(videoMeta.width > 0) || !(videoMeta.height > 0)) return null;
+    return pickCompressionSettings({
+      width: videoMeta.width,
+      height: videoMeta.height,
+      duration: videoMeta.duration,
+      hasAudio: contentInfo ? contentInfo.hasAudio !== false : true,
+      targetBytes: chosenTargetBytes,
+      content: contentInfo || undefined,
+    });
+  }, [videoFile, videoMeta, chosenTargetBytes, contentInfo]);
+
+  const chosenNeedsCompression = Boolean(
+    videoFile && chosenTargetBytes && needsCompressionForTarget(videoFile, chosenTargetBytes),
+  );
+  const planRejected = Boolean(chosenNeedsCompression && compressionPlan && !compressionPlan.acceptable);
+  const compressionBlocked = Boolean(
+    chosenNeedsCompression && compressSupport && !compressSupport.supported,
+  );
+  const autoUnavailable = Boolean(videoFile && compressTarget === AUTO_TARGET && !autoTargetBytes);
+  const currentCompressionKey =
+    videoFile && chosenTargetBytes ? compressionKeyFor(videoFile, chosenTargetBytes, contentTierKey) : '';
+  const activeCompare =
+    compareResult && currentCompressionKey && compareResult.key === currentCompressionKey ? compareResult : null;
+  const suggestedTarget = compressionPlan?.suggestedTargetId
+    ? getCompressionTarget(compressionPlan.suggestedTargetId)
+    : null;
+
+  const clearCompare = () => {
+    compareAbortRef.current?.abort();
+    compareAbortRef.current = null;
+    if (compareUrlRef.current) {
+      URL.revokeObjectURL(compareUrlRef.current);
+      compareUrlRef.current = '';
+    }
+    setCompareBusy(false);
+    setCompareProgress({ value: 0, label: '', detail: '' });
+    setCompareResult(null);
+  };
+
+  const selectCompressTarget = (nextId) => {
+    if (nextId === compressTarget || saving) return;
+    setError('');
+    clearCompare();
+    setCompressTarget(nextId);
+  };
+
+  const handleTargetChange = (event) => {
+    selectCompressTarget(event.target.value);
+  };
+
+  const startContentAnalysis = (file) => {
+    contentAbortRef.current?.abort();
+    const controller = new AbortController();
+    contentAbortRef.current = controller;
+    setContentInfo(null);
+    setContentBusy(true);
+    analyzeVideoContent(file, { signal: controller.signal })
+      .then((summary) => {
+        if (!controller.signal.aborted) setContentInfo(summary);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setContentInfo(null);
+      })
+      .finally(() => {
+        if (contentAbortRef.current === controller) {
+          contentAbortRef.current = null;
+          setContentBusy(false);
+        }
+      });
+  };
+
   /* ----------------------------- video ----------------------------- */
   const handleVideoChosen = async (file) => {
     if (!file || saving) return;
@@ -184,19 +319,28 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       return;
     }
 
-    // Clips over the Supabase upload limit are compressed locally before upload. Check now —
-    // while the editor is still on screen — instead of failing after the form is submitted.
-    if (needsCompression(file)) {
-      const support = await compressionSupport();
-      if (saving) return;
-      if (!support?.supported) {
-        setError(
-          `This video is ${formatBytes(file.size)}, over the ${MAX_VIDEO_MB} MB upload limit, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export the clip below ${MAX_VIDEO_MB} MB and try again.`,
-        );
-        return;
-      }
+    // Probe the local encoders once so the editor knows whether the comparison preview and
+    // smaller targets are available. A clip that already fits the Auto / upload limit still
+    // works in browsers without WebCodecs — only compression-dependent actions are blocked.
+    const support = await compressionSupport();
+    if (saving) return;
+    setCompressSupport(support);
+    if (file.size > MAX_COMPRESSION_TARGET_BYTES && !support?.supported) {
+      const limitText =
+        file.size > MAX_VIDEO_BYTES
+          ? `over the ${MAX_VIDEO_MB} MB upload limit`
+          : `larger than the ${formatBytes(MAX_COMPRESSION_TARGET_BYTES)} Auto compression target`;
+      setError(
+        `This video is ${formatBytes(file.size)}, ${limitText}, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export a smaller clip and try again.`,
+      );
+      return;
     }
 
+    clearCompare();
+    contentAbortRef.current?.abort();
+    contentAbortRef.current = null;
+    setContentInfo(null);
+    setContentBusy(false);
     compressedRef.current = null;
     if (videoPreviewRef.current) URL.revokeObjectURL(videoPreviewRef.current);
     const url = trackUrl(URL.createObjectURL(file));
@@ -230,6 +374,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         setDurationSeconds(Number(meta.duration.toFixed(2)));
       }
       setVideoMeta({ duration: meta.duration, width: meta.width, height: meta.height });
+      if (meta.width > 0 && meta.height > 0 && meta.duration > 0) startContentAnalysis(file);
     } catch (err) {
       setError(err?.message || 'Could not read this video file.');
     } finally {
@@ -248,6 +393,69 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     setDragOver(false);
     const file = event.dataTransfer?.files?.[0];
     if (file) handleVideoChosen(file);
+  };
+
+  /** Compress the chosen clip to the selected target and show original vs compressed side by side. */
+  const handleCompare = async () => {
+    if (!videoFile || !chosenTargetBytes || !compressionPlan || saving || compareBusy) return;
+    if (!chosenNeedsCompression || !compressionPlan.acceptable || compressionBlocked) return;
+    setError('');
+    setCompareBusy(true);
+    setCompareProgress({ value: 0, label: 'Starting compression preview', detail: '' });
+
+    const controller = new AbortController();
+    compareAbortRef.current = controller;
+    const targetBytes = chosenTargetBytes;
+    const targetLabel = chosenTargetLabel || formatBytes(targetBytes);
+    const contentForCompression = contentInfo || null;
+    const key = compressionKeyFor(videoFile, targetBytes, contentForCompression?.tier || 'medium');
+
+    try {
+      const result = await compressVideoToLimit(videoFile, {
+        targetBytes,
+        maxBytes: Math.min(targetBytes, MAX_VIDEO_BYTES),
+        content: contentForCompression || undefined,
+        signal: controller.signal,
+        onProgress: ({ progress: ratio, attempt }) => {
+          if (controller.signal.aborted) return;
+          const percent = Math.round(Math.min(1, Math.max(0, ratio)) * 100);
+          setCompareProgress({
+            value: percent,
+            label: attempt > 1 ? `Compressing preview (pass ${attempt})` : 'Compressing preview in your browser',
+            detail:
+              attempt > 1
+                ? `${percent}% · pass ${attempt} · first pass was over ${targetLabel}, tightening the bitrate`
+                : `${percent}% · ${formatBytes(videoFile.size)} → under ${formatBytes(targetBytes)}`,
+          });
+        },
+      });
+      if (controller.signal.aborted) throw new UploadCancelledError();
+      if (compareUrlRef.current) URL.revokeObjectURL(compareUrlRef.current);
+      const url = trackUrl(URL.createObjectURL(result.file));
+      compareUrlRef.current = url;
+      compressedRef.current = { key, source: videoFile, result };
+      setCompareResult({ key, result, url, targetBytes, targetLabel });
+      setCompareProgress({ value: 100, label: 'Comparison ready', detail: '' });
+    } catch (err) {
+      if (controller.signal.aborted || err?.cancelled) {
+        if (compareAbortRef.current === controller) {
+          setCompareProgress({ value: 0, label: '', detail: '' });
+        }
+      } else {
+        setError(err?.message || 'Compression failed. Choose a larger target or try again.');
+      }
+    } finally {
+      if (compareAbortRef.current === controller) {
+        compareAbortRef.current = null;
+        setCompareBusy(false);
+      }
+    }
+  };
+
+  const handleCancelCompare = () => {
+    if (!compareAbortRef.current) return;
+    setCompareProgress((current) => ({ ...current, label: 'Cancelling preview' }));
+    compareAbortRef.current.abort();
   };
 
   /* --------------------------- thumbnail --------------------------- */
@@ -318,6 +526,16 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     setError('');
     setProgress({ label: videoFile ? 'Preparing upload' : 'Saving to the database', value: 0, detail: '', phase: 'prepare' });
 
+    // Freeze the content profile for this save and stop any background analysis / preview so
+    // the encoder has the whole machine. Whatever the plan card showed is what gets used.
+    const contentForCompression = contentInfo || null;
+    const contentTierAtStart = contentForCompression?.tier || 'medium';
+    contentAbortRef.current?.abort();
+    contentAbortRef.current = null;
+    compareAbortRef.current?.abort();
+    compareAbortRef.current = null;
+    setContentBusy(false);
+
     const id = project?.id || makeId();
     const uploaded = [];
     const controller = new AbortController();
@@ -349,37 +567,97 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       const thumbToUpload = thumbSource === 'manual' || thumbSource === 'auto' ? thumbFile : null;
       const hasVideo = Boolean(videoFile);
       const hasThumb = Boolean(thumbToUpload);
-      const cached = hasVideo && compressedRef.current?.source === videoFile ? compressedRef.current.result : null;
-      const willCompress = hasVideo && needsCompression(videoFile) && !cached;
+      const thumbBytes = hasThumb ? thumbToUpload.size : 0;
       const stamp = Date.now();
+
+      if (hasVideo && (!videoMeta || !(videoMeta.width > 0) || !(videoMeta.height > 0) || !(videoMeta.duration > 0))) {
+        throw new Error('Could not read this video. Choose the file again.');
+      }
+
+      /* -------- 1. Fresh storage reading + target decision (Auto re-resolves live) -------- */
+      setProgress({ label: 'Checking storage space', value: 0, detail: '', phase: 'prepare' });
+      let currentUsage = null;
+      try {
+        currentUsage = await getStorageUsage();
+        setStorageInfo(currentUsage);
+      } catch {
+        currentUsage = null;
+      }
+      if (onCancel()) throw new UploadCancelledError();
+
+      let targetBytes = chosenTargetBytes;
+      let targetLabel = chosenTargetLabel || (targetBytes ? formatBytes(targetBytes) : '');
+      if (hasVideo) {
+        if (compressTarget === AUTO_TARGET) {
+          const headroom = currentUsage
+            ? Math.max(0, currentUsage.remainingBytes - thumbBytes)
+            : MAX_COMPRESSION_TARGET_BYTES;
+          targetBytes = resolveAutoTargetBytes({ headroomBytes: headroom, maxBytes: MAX_COMPRESSION_TARGET_BYTES });
+          if (!targetBytes) {
+            // Explain the shortage with the same headroom verdict used for every other upload.
+            const needed = Math.min(videoFile.size, SMALLEST_TARGET_BYTES) + thumbBytes;
+            const verdict = currentUsage ? evaluateStorageHeadroom(currentUsage, needed) : null;
+            throw new Error(
+              verdict?.message ||
+                `Not enough storage: at least ${formatBytes(SMALLEST_TARGET_BYTES)} must stay free after this thumbnail so the clip can be compressed. Delete a project or an unused file, then try again.`,
+            );
+          }
+          const resolvedId = targetIdForBytes(targetBytes);
+          targetLabel = getCompressionTarget(resolvedId)?.label || formatBytes(targetBytes);
+        } else if (!(targetBytes > 0)) {
+          throw new Error('Choose a compression target first.');
+        }
+      }
+
+      const willCompress = hasVideo && needsCompressionForTarget(videoFile, targetBytes);
+      const plan = willCompress
+        ? pickCompressionSettings({
+            width: videoMeta.width,
+            height: videoMeta.height,
+            duration: videoMeta.duration,
+            hasAudio: contentForCompression ? contentForCompression.hasAudio !== false : true,
+            targetBytes,
+            content: contentForCompression || undefined,
+          })
+        : null;
+      // Pre-check: never start encoding a target that cannot reach acceptable quality.
+      if (plan && !plan.acceptable) throw new CompressionQualityError(plan, plan.reason);
+
+      const cacheKey = willCompress ? compressionKeyFor(videoFile, targetBytes, contentTierAtStart) : '';
+      const cached =
+        willCompress &&
+        compressedRef.current?.source === videoFile &&
+        compressedRef.current?.key === cacheKey
+          ? compressedRef.current.result
+          : null;
+      const willRunCompress = willCompress && !cached;
 
       // Progress budget (0–100): compression → video upload → thumbnail upload. A tiny sliver
       // stays for the database write so the bar never sits at 100% while the row is saving.
-      const compressWeight = willCompress ? (hasThumb ? 45 : 50) : 0;
+      const compressWeight = willRunCompress ? (hasThumb ? 45 : 50) : 0;
       const videoWeight = hasVideo ? 100 - compressWeight - (hasThumb ? 10 : 0) : 0;
       const thumbWeight = hasThumb ? 100 - compressWeight - videoWeight : 0;
 
-      /* -------- 1. Storage allowance check (before any heavy work) -------- */
+      /* -------- 2. Storage allowance check (before any heavy work) -------- */
       const estimatedIncoming =
-        (hasVideo ? Math.min(videoFile.size, needsCompression(videoFile) ? COMPRESS_TARGET_BYTES : videoFile.size) : 0) +
-        (hasThumb ? thumbToUpload.size : 0);
-      setProgress({ label: 'Checking storage space', value: 0, detail: '', phase: 'prepare' });
-      const preCheck = await readHeadroom(estimatedIncoming);
+        (hasVideo ? (willCompress ? Math.min(videoFile.size, targetBytes) : videoFile.size) : 0) + thumbBytes;
+      const preCheck = currentUsage ? evaluateStorageHeadroom(currentUsage, estimatedIncoming) : null;
       if (preCheck && !preCheck.ok) throw new Error(preCheck.message);
 
-      /* -------- 2. Optional in-browser compression -------- */
-      let videoToUpload = videoFile;
+      /* -------- 3. Optional in-browser compression (reuses the comparison result) -------- */
+      let videoToUpload = cached ? cached.file : videoFile;
       let compression = cached;
-      if (hasVideo && willCompress) {
+      if (hasVideo && willRunCompress) {
         setProgress({
           label: 'Compressing video in your browser',
           value: 0,
-          detail: `${formatBytes(videoFile.size)} → under ${formatBytes(MAX_VIDEO_BYTES)}`,
+          detail: `${formatBytes(videoFile.size)} → under ${formatBytes(targetBytes)} (${targetLabel})`,
           phase: 'compress',
         });
         const result = await compressVideoToLimit(videoFile, {
-          targetBytes: COMPRESS_TARGET_BYTES,
-          maxBytes: MAX_VIDEO_BYTES,
+          targetBytes,
+          maxBytes: Math.min(targetBytes, MAX_VIDEO_BYTES),
+          content: contentForCompression || undefined,
           signal,
           onProgress: ({ progress: ratio, attempt }) => {
             if (onCancel()) return;
@@ -389,26 +667,26 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
               value: Math.round(Math.min(1, Math.max(0, ratio)) * compressWeight),
               detail:
                 attempt > 1
-                  ? `${percent}% · pass ${attempt} · first pass was over the limit, tightening the bitrate`
-                  : `${percent}% · ${formatBytes(videoFile.size)} → under ${formatBytes(MAX_VIDEO_BYTES)}`,
+                  ? `${percent}% · pass ${attempt} · first pass was over ${targetLabel}, tightening the bitrate`
+                  : `${percent}% · ${formatBytes(videoFile.size)} → under ${formatBytes(targetBytes)} (${targetLabel})`,
               phase: 'compress',
             });
           },
         });
         if (onCancel()) throw new UploadCancelledError();
-        compressedRef.current = { source: videoFile, result };
+        compressedRef.current = { key: cacheKey, source: videoFile, result };
         compression = result;
         videoToUpload = result.file;
         setProgress({
           label: 'Compression finished',
           value: compressWeight,
-          detail: `${formatBytes(result.originalSize)} → ${formatBytes(result.file.size)} · ${result.width}×${result.height}`,
+          detail: `${formatBytes(result.originalSize)} → ${formatBytes(result.file.size)} · ${result.width}×${result.height} · target ${targetLabel}`,
           phase: 'compress',
         });
       }
 
-      /* -------- 3. Final allowance check with the real upload size -------- */
-      const actualIncoming = (hasVideo ? videoToUpload.size : 0) + (hasThumb ? thumbToUpload.size : 0);
+      /* -------- 4. Final allowance check with the real upload size -------- */
+      const actualIncoming = (hasVideo ? videoToUpload.size : 0) + thumbBytes;
       setProgress({
         label: 'Checking storage space',
         value: compressWeight,
@@ -418,7 +696,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       const finalCheck = await readHeadroom(actualIncoming);
       if (finalCheck && !finalCheck.ok) throw new Error(finalCheck.message);
 
-      /* -------- 4. Upload the video (retries transient network errors) -------- */
+      /* -------- 5. Upload the video (retries transient network errors) -------- */
       if (hasVideo) {
         const path = `${id}/${stamp}-${safeFileName(videoToUpload.name)}`;
         const videoLabel = compression ? 'Uploading compressed video' : 'Uploading video';
@@ -542,6 +820,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
               size: compression.file.size,
               width: compression.width,
               height: compression.height,
+              targetLabel,
             }
           : null,
       });
@@ -570,7 +849,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
   };
 
   const savingLabel = progress.label ? `${progress.label}… ${progress.value}%` : 'Saving…';
-  const willCompressChosen = Boolean(videoFile) && needsCompression(videoFile);
+  const willCompressChosen = Boolean(videoFile && chosenNeedsCompression && chosenTargetBytes);
+  const submitDisabled = Boolean(
+    saving ||
+      videoBusy ||
+      compareBusy ||
+      compressionBlocked ||
+      planRejected ||
+      (videoFile && !chosenTargetBytes && !autoUnavailable),
+  );
 
   return (
     <div
@@ -677,12 +964,297 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                   {orientation === 'portrait' ? '9:16 portrait' : '16:9 landscape'}
                 </p>
               )}
-              {willCompressChosen && (
+              {videoFile && (
+                <div className="adm-compress" data-testid="compress-panel">
+                  <div className="adm-compress__head">
+                    <label className="adm-label" htmlFor="compress-target">
+                      Compression target
+                    </label>
+                    <p className="adm-hint">
+                      Pick the largest file you want to publish. <strong>Auto</strong> keeps the best quality that fits
+                      your free storage (up to {formatBytes(MAX_COMPRESSION_TARGET_BYTES)}); smaller clips upload unchanged.
+                    </p>
+                  </div>
+
+                  <div className="adm-compress__row">
+                    <select
+                      id="compress-target"
+                      name="compress-target"
+                      className="adm-input adm-select"
+                      data-testid="compress-target"
+                      value={compressTarget}
+                      onChange={handleTargetChange}
+                      disabled={saving || compareBusy}
+                    >
+                      <option value={AUTO_TARGET}>Auto — best quality within storage</option>
+                      {COMPRESSION_TARGET_OPTIONS.map((target) => (
+                        <option key={target.id} value={target.id}>
+                          {target.label}
+                        </option>
+                      ))}
+                    </select>
+                    {contentBusy ? (
+                      <span className="adm-drop__busy" data-testid="compress-analyzing">
+                        <span className="adm-spinner" aria-hidden="true" /> Analysing motion &amp; detail…
+                      </span>
+                    ) : contentInfo ? (
+                      <span className="adm-badge adm-badge--auto" data-testid="compress-profile">
+                        <Sparkles size={11} aria-hidden="true" /> {CONTENT_TIER_LABELS[contentInfo.tier] || 'Balanced'}{' '}
+                        content
+                      </span>
+                    ) : null}
+                  </div>
+
+                  {autoUnavailable && (
+                    <p className="adm-alert adm-alert--error adm-compress__warn" role="alert" data-testid="compress-warning">
+                      <AlertTriangle size={15} aria-hidden="true" />
+                      <span>
+                        Not enough free storage for even the smallest compression target (
+                        {formatBytes(SMALLEST_TARGET_BYTES)}). Delete a project or an unused file in the Storage panel,
+                        then try again.
+                      </span>
+                    </p>
+                  )}
+
+                  {!autoUnavailable && videoMeta && chosenTargetBytes && compressionPlan && (
+                    <div
+                      className={`adm-plan ${planRejected ? 'is-rejected' : ''}`}
+                      data-testid="compress-plan"
+                      data-target-id={chosenTargetId || ''}
+                      data-target-bytes={chosenTargetBytes}
+                      data-will-compress={chosenNeedsCompression ? 'true' : 'false'}
+                      data-acceptable={compressionPlan.acceptable ? 'true' : 'false'}
+                      data-estimated-bytes={compressionPlan.estimatedBytes}
+                      data-complexity-tier={compressionPlan.contentTier}
+                      data-complexity={compressionPlan.complexity}
+                      data-tier={compressionPlan.tier}
+                      data-width={compressionPlan.width}
+                      data-height={compressionPlan.height}
+                      data-video-kbps={compressionPlan.videoKbps}
+                      data-audio-kbps={compressionPlan.audioKbps}
+                      data-quality={compressionPlan.quality}
+                      data-capped={compressionPlan.capped ? 'true' : 'false'}
+                    >
+                      {chosenNeedsCompression ? (
+                        <>
+                          <div className="adm-plan__main">
+                            <strong>
+                              {compressTarget === AUTO_TARGET
+                                ? `Auto picked ${chosenTargetLabel}`
+                                : `Target ${chosenTargetLabel}`}
+                            </strong>
+                            <span>
+                              about {formatBytes(compressionPlan.estimatedBytes)} · {compressionPlan.width}×
+                              {compressionPlan.height} · {compressionPlan.videoKbps} kbps video
+                              {compressionPlan.hasAudio
+                                ? ` + ${compressionPlan.audioKbps} kbps AAC audio`
+                                : ' · no audio track'}{' '}
+                              ·{' '}
+                              <b className={`adm-plan__quality adm-plan__quality--${compressionPlan.quality}`}>
+                                {QUALITY_LABELS[compressionPlan.quality] || compressionPlan.quality} quality
+                              </b>
+                            </span>
+                          </div>
+                          <p className="adm-hint">
+                            {compressionPlan.tier} tier · {CONTENT_TIER_LABELS[compressionPlan.contentTier] || 'Balanced'}{' '}
+                            motion/detail · {compressionPlan.width}×{compressionPlan.height} keeps the original aspect
+                            ratio and orientation.
+                            {compressionPlan.capped
+                              ? ` Quality cap reached, so the output will be smaller than ${chosenTargetLabel} — short clips are not over-compressed.`
+                              : ''}
+                            {compressTarget === AUTO_TARGET
+                              ? ` Auto picked ${chosenTargetLabel}: the largest preset that fits your free storage after this upload.`
+                              : ''}
+                          </p>
+                        </>
+                      ) : (
+                        <div className="adm-plan__main">
+                          <strong>No compression needed</strong>
+                          <span>
+                            Original {formatBytes(videoFile.size)} fits within {chosenTargetLabel} — it will be uploaded
+                            as-is, with no re-encoding.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {planRejected && compressionPlan && (
+                    <div className="adm-alert adm-alert--warn adm-compress__warn" role="alert" data-testid="compress-warning">
+                      <AlertTriangle size={15} aria-hidden="true" />
+                      <div className="adm-compress__warn-body">
+                        <strong>
+                          {chosenTargetLabel} is too small for this {formatDurationLabel(videoMeta?.duration || 0)}{' '}
+                          clip — compression will not start.
+                        </strong>{' '}
+                        {compressionPlan.suggestedTargetId ? (
+                          <>
+                            Only about {Math.max(0, Math.round(compressionPlan.availableVideoKbps))} kbps would be left
+                            for video at {compressionPlan.width}×{compressionPlan.height}, below the{' '}
+                            {compressionPlan.minRequiredKbps} kbps minimum for acceptable quality. Use{' '}
+                            {suggestedTarget?.label || formatBytes(compressionPlan.suggestedBytes || 0)} or larger to
+                            keep it watchable.
+                          </>
+                        ) : (
+                          <>
+                            Even {formatBytes(MAX_COMPRESSION_TARGET_BYTES)} cannot keep this clip watchable (only about{' '}
+                            {Math.max(0, Math.round(compressionPlan.availableVideoKbps))} kbps would be left for video).
+                            Trim the clip or export a shorter version.
+                          </>
+                        )}
+                        {compressionPlan.suggestedTargetId && (
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn--primary adm-btn--sm"
+                            data-testid="use-suggested-target"
+                            onClick={() => selectCompressTarget(compressionPlan.suggestedTargetId)}
+                            disabled={saving || compareBusy}
+                          >
+                            <Check size={14} aria-hidden="true" /> Use suggested{' '}
+                            {suggestedTarget?.label || formatBytes(compressionPlan.suggestedBytes || 0)}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {chosenNeedsCompression && compressionBlocked && (
+                    <p className="adm-hint adm-hint--warn" data-testid="compress-unsupported">
+                      <AlertTriangle size={13} aria-hidden="true" /> This browser cannot compress videos locally (
+                      {compressSupport?.reason || 'WebCodecs is unavailable'}). Switch to Auto or a target at least as
+                      large as the file, or open the dashboard in Chrome or Edge on a computer.
+                    </p>
+                  )}
+
+                  {willCompressChosen && !planRejected && !compressionBlocked && (
+                    <div className="adm-compress__actions">
+                      {compareBusy ? (
+                        <>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn--ghost adm-btn--sm"
+                            onClick={handleCancelCompare}
+                            data-testid="cancel-compare"
+                          >
+                            <X size={14} aria-hidden="true" /> Cancel compression
+                          </button>
+                          <div
+                            className="adm-compress__progress"
+                            role="status"
+                            aria-live="polite"
+                            data-testid="compress-progress"
+                            data-phase="compress"
+                            data-value={compareProgress.value}
+                          >
+                            <div className="adm-progress__head">
+                              <span>{compareProgress.label}</span>
+                              {compareProgress.detail && (
+                                <span className="adm-progress__detail">{compareProgress.detail}</span>
+                              )}
+                            </div>
+                            <div className="adm-progress__track">
+                              <span style={{ width: `${Math.max(4, compareProgress.value)}%` }} />
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="adm-btn adm-btn--primary adm-btn--sm"
+                            onClick={handleCompare}
+                            data-testid="compress-preview-btn"
+                            disabled={saving || contentBusy || videoBusy || compareBusy}
+                          >
+                            <Clapperboard size={14} aria-hidden="true" />{' '}
+                            {contentBusy ? 'Analysing clip…' : activeCompare ? 'Compress again & compare' : 'Compress & compare'}
+                          </button>
+                          <span className="adm-hint adm-compress__action-hint">
+                            Preview the compressed copy next to the original before anything is uploaded. Nothing is
+                            uploaded until you save.
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {activeCompare && !compareBusy && (
+                    <div className="adm-compare" data-testid="compress-compare">
+                      <div className="adm-compare__head">
+                        <strong>Original vs compressed</strong>
+                        <span className="adm-badge adm-badge--auto">
+                          <Check size={11} aria-hidden="true" /> Ready to upload
+                        </span>
+                      </div>
+                      <div className="adm-compare__grid">
+                        <figure className="adm-compare__item">
+                          <figcaption>
+                            <span>Original</span>
+                            <b>{formatBytes(activeCompare.result.originalSize)}</b>
+                          </figcaption>
+                          <video
+                            data-testid="compare-original"
+                            className={`adm-compare__video adm-compare__video--${orientation}`}
+                            src={videoPreview}
+                            poster={thumbPreview || undefined}
+                            controls
+                            playsInline
+                            preload="metadata"
+                          />
+                          <span className="adm-compare__meta">
+                            {videoMeta?.width}×{videoMeta?.height} · {formatDurationLabel(activeCompare.result.duration)}
+                          </span>
+                        </figure>
+                        <figure className="adm-compare__item">
+                          <figcaption>
+                            <span>Compressed · {activeCompare.targetLabel}</span>
+                            <b>{formatBytes(activeCompare.result.file.size)}</b>
+                          </figcaption>
+                          <video
+                            data-testid="compare-compressed"
+                            className={`adm-compare__video adm-compare__video--${orientation}`}
+                            src={activeCompare.url}
+                            poster={thumbPreview || undefined}
+                            controls
+                            playsInline
+                            preload="metadata"
+                          />
+                          <span className="adm-compare__meta">
+                            {activeCompare.result.width}×{activeCompare.result.height} ·{' '}
+                            {formatDurationLabel(activeCompare.result.duration)} · {activeCompare.result.videoKbps} kbps
+                            video + {activeCompare.result.audioKbps} kbps audio
+                          </span>
+                        </figure>
+                      </div>
+                      <p className="adm-hint">
+                        {activeCompare.result.attempts > 1
+                          ? `Needed ${activeCompare.result.attempts} passes to land under ${activeCompare.targetLabel}. `
+                          : ''}
+                        Quality: {QUALITY_LABELS[activeCompare.result.plan?.quality] || 'Good'} ·{' '}
+                        {activeCompare.result.plan?.tier || ''} tier ·{' '}
+                        {CONTENT_TIER_LABELS[activeCompare.result.plan?.contentTier] || 'Balanced'} content · Audio:{' '}
+                        {activeCompare.result.plan?.hasAudio
+                          ? compressSupport?.audio === false
+                            ? 'original audio stream copied'
+                            : `${activeCompare.result.audioKbps} kbps AAC stereo 48 kHz`
+                          : 'no audio track'}
+                        . Only the compressed MP4 (H.264 + AAC) is uploaded when you save — the original file is never
+                        modified or deleted.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+              {willCompressChosen && !planRejected && !autoUnavailable && (
                 <p className="adm-hint adm-hint--warn" data-testid="compress-hint">
-                  <AlertTriangle size={13} aria-hidden="true" /> {formatBytes(videoFile.size)} is over the {MAX_VIDEO_MB} MB
-                  upload limit — it will be compressed in your browser to an H.264 MP4 (about{' '}
-                  {formatBytes(COMPRESS_TARGET_BYTES)} or less) when you save. Keep this tab open; large clips can take a
-                  few minutes.
+                  <AlertTriangle size={13} aria-hidden="true" /> {formatBytes(videoFile.size)}{' '}
+                  {videoFile.size > MAX_VIDEO_BYTES
+                    ? `is over the ${MAX_VIDEO_MB} MB upload limit and`
+                    : `is larger than the ${chosenTargetLabel} target and`}{' '}
+                  will be compressed in your browser to an H.264/AAC MP4 (about{' '}
+                  {formatBytes(compressionPlan?.estimatedBytes || chosenTargetBytes || 0)} at {chosenTargetLabel}) when
+                  you save. Preview it first with Compress &amp; compare; keep this tab open, large clips can take a few
+                  minutes.
                 </p>
               )}
               <p
@@ -1008,7 +1580,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                   Cancel
                 </button>
               )}
-              <button type="submit" className="adm-btn adm-btn--primary" disabled={saving || videoBusy}>
+              <button type="submit" className="adm-btn adm-btn--primary" disabled={submitDisabled}>
                 {saving ? (
                   <>
                     <span className="adm-spinner" aria-hidden="true" />{' '}

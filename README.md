@@ -37,7 +37,7 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 - تسجيل دخول حقيقي عبر Supabase Auth، وصلاحيات كتابة محصورة في جدول `admin_users` عبر سياسات RLS على قاعدة البيانات نفسها (لا توجد كلمات مرور في كود الواجهة).
 - إضافة وتعديل وحذف المشاريع، رفع الفيديو (مع كشف المدة والأبعاد والاتجاه وغلاف تلقائي WebP) أو استبداله، العنوان والوصف والتصنيف والوسوم.
 - النشر كمسودة أو مباشرة، التمييز (Featured)، إضافة/إزالة من شريط Selected Reels، والترتيب بالسحب أو الأسهم لقسمي Work و Reels.
-- **ضغط تلقائي للفيديوهات الكبيرة قبل الرفع:** أي فيديو أكبر من 50MB (حتى 1024MB للملف الأصلي، مثل تصدير 100–300MB من برنامج المونتاج) يضغطه المتصفح نفسه إلى **MP4 (H.264 + AAC)** بحجم أقل من 50MB ثم يرفعه إلى Supabase Storage — بدون أي خدمة خارجية أو تكلفة. يظهر تقدّم حقيقي بالنسبة المئوية، وزر **Cancel upload** لإلغاء الضغط أو الرفع، وإعادة محاولة تلقائية عند انقطاع الشبكة، وتراجع كامل (حذف أي ملف جزئي) عند الفشل أو الإلغاء. يحتاج متصفحًا يدعم WebCodecs (Chrome / Edge حديث على كمبيوتر).
+- **ضغط فيديو تكيّفي (Adaptive Video Compression) قبل الرفع:** داخل محرر المشروع قائمة **Compression target**: `Auto` (أفضل جودة ممكنة ضمن المساحة المتاحة فعلًا) أو حجم مستهدف محدد: **500 KB · 1 MB · 5 MB · 10 MB · 20 MB · 30 MB · 47 MB**. المحرر يحلّل الفيديو (المدة، الدقة، الاتجاه، حركة/تفاصيل الصورة) ويختار تلقائيًا الدقة ومعدل بت الفيديو والصوت، ويعرض «خطة الضغط» قبل البدء (الدقة، kbps، الحجم المتوقع، تقييم الجودة). لو كان الوصول للهدف يعني جودة غير مقبولة (فيديو طويل وهدف صغير جدًا) **لا يبدأ الضغط** ويظهر تحذير واضح مع اقتراح أكبر حجم مناسب وزر لاختياره. زر **Compress & compare** ينشئ نسخة مضغوطة داخل المتصفح ويعرض **الأصل مقابل المضغوط** جانبًا إلى جانب للمعاينة قبل الرفع، ثم يُعاد استخدام نفس النسخة عند الحفظ (بدون ضغط ثانٍ). الناتج دائمًا **MP4 (H.264 + AAC)** بمقاس زوجي، بنفس الاتجاه والأبعاد النسبية والمدة ومزامنة الصوت، مع تدوير الفيديو المُدوَّن في البيانات إلى بكسل فعلي (بدون بيانات rotation)، ودون تكبير الفيديوهات الصغيرة. التقدّم بنسبة مئوية حقيقية، وزر **Cancel** يلغي الضغط أو الرفع فورًا، وإعادة محاولة تلقائية عند انقطاع الشبكة، وتراجع كامل (حذف أي ملف جزئي) عند الفشل أو الإلغاء، وإعادة فحص المساحة بعد الضغط. يحتاج متصفحًا يدعم WebCodecs (Chrome / Edge حديث على كمبيوتر). **الفيديو الأصلي على جهازك وفي Supabase لا يُعدَّل أبدًا** — الضغط يحدث في المتصفح فقط والنسخة المضغوطة تُرفع بمسار جديد.
 - **لوحة Storage في لوحة التحكم:** إجمالي المستخدَم من الحد المسموح (`VITE_STORAGE_LIMIT_MB`، افتراضيًا 1000MB تحت سقف الخطة المجانية 1GB)، عدد الفيديوهات، المساحة الحرة، حجم الصور المصغّرة، حجم كل فيديو وتاريخه والمشروع المرتبط به، معاينة أي ملف، وحذف الملفات غير المرتبطة بأي مشروع. **الرفع يُمنع قبل بدايته** برسالة واضحة إذا كان سيتجاوز الحد المسموح، مع تحذير عند بلوغ 90% منه. مساحة التخزين الفعلية المستخدمة حاليًا في مشروع Supabase الحقيقي ظاهرة في اللوحة.
 - الموقع العام يقرأ المشاريع **المنشورة** فقط من قاعدة البيانات؛ المشروع المنشور يظهر تلقائيًا، وإذا لم تُضبط متغيرات Supabase يعمل الموقع ببياناته المضمّنة (18 مشروعًا) وتُظهر `/admin/` خطوات الإعداد.
 - النشر على GitHub Pages جاهز عبر `.github/workflows/deploy.yml`.
@@ -169,7 +169,7 @@ The public portfolio is a **single indexable page** (`https://omaromaryasser6-cy
 ├─ 404.html                 branded not-found page (noindex, follow; built as a Vite entry)
 ├─ admin/index.html         /admin/ dashboard page (separate Vite entry)
 ├─ src/admin/               Admin dashboard app (AdminApp, components, lib, admin.css)
-│  ├─ lib/compress.js       in-browser video compression (mediabunny + WebCodecs → H.264/AAC MP4 ≤ 47 MB)
+│  ├─ lib/compress.js       adaptive in-browser compression (mediabunny + WebCodecs → H.264/AAC MP4; Auto + 500 KB…47 MB planner, content analysis, quality floor)
 │  ├─ lib/storage.js        Storage usage listing + headroom check (blocks uploads over VITE_STORAGE_LIMIT_MB)
 │  ├─ lib/upload.js         validation, XHR upload with progress + retry/cancel, poster capture
 │  └─ components/StoragePanel.jsx   Storage panel: usage meter, per-video sizes, preview, orphan cleanup
@@ -329,6 +329,36 @@ The **production build** (`dist/`, served with `npm.cmd run preview`) was checke
   - live Storage panel reads the real bucket: “Used of 1000 MB allowance · 44.7 MB · 01 · 955 MB free” (meter 4%), lists the stored video as `44.7 MB · Used by مزاكره`, and Preview plays that stored video (1080×1920) from Supabase Storage;
   - live editor shows `Storage: 44.7 MB of 1000 MB used · 955 MB free.`, recognises the 94 MB clip → announces in-browser compression → starts compressing with real progress + Cancel upload; Cancel stops it in 0.5–1.4 s with “Upload cancelled. Nothing was saved.” and the database / Storage remain untouched (19 rows, same single file);
   - sign-out works and no unexpected console or page errors were recorded.
+
+- **Adaptive Video Compression — verification (29 Dec 2026, real Supabase project, production build):** pure logic **72/72** and real-browser E2E **153/153** across 7 runs, every uploaded clip verified as stored bytes + `ffprobe` + `Range 206/200` + playback on the public site in desktop (1440×900) and mobile (390×844) emulation.
+
+  | Suite (`adaptive-check.mjs` mode) | Checks | What it proves |
+  |---|---|---|
+  | `light` | 70/70 | selector offers Auto + 7 presets; content profile shown; 5 s / 720p → **500 KB** and **1 MB** compress, **5 MB** on a 12 MB / 6 s 1080p clip compresses, Auto leaves a 2.2 MB clip untouched (uploaded byte-for-byte), rotation-metadata clip → upright portrait without rotation metadata; each with plan card, pre-encode estimate ≤ target, side-by-side original-vs-compressed preview that plays, reuse of the compressed preview on submit (no second pass), stored size ≤ target |
+  | `heavy100` | 23/23 | 104 MB / 31 s portrait 1080×1920: 500 KB and 1 MB **refused before encoding** with warning + “Use suggested 5 MB” (disabled submit does nothing, 500 KB still refused after visiting other targets); suggestion → 5 MB plan becomes acceptable; cancelling the comparison preview stops the encode and uploads nothing; Auto → 47 MB |
+  | `heavy200` | 17/17 | 202 MB / 45 s landscape 1920×1080, Auto → 47 MB |
+  | `long240` | 16/16 | 72 MB / 240 s 640×360, Auto → 47 MB (keeps 640×360, no upscale) |
+  | `cancel` | 7/7 | Cancel while saving is compressing → “Upload cancelled. Nothing was saved.”, no upload/save phase, no row/objects; Cancel on the comparison preview → editor ready, nothing uploaded |
+  | `limited` (build with `VITE_STORAGE_LIMIT_MB=95`) | 17/17 | Auto resolves from live headroom (83 MB used → 11.9 MB free) to **10 MB**, 1080×1920 portrait 9.78 MB |
+  | `full` (build with `VITE_STORAGE_LIMIT_MB=1`) | 3/3 | usage above the limit → “Storage full” hint, Auto shows “Not enough free storage … (500 KB)” warning with no plan/compress button, submit blocked with “Not enough storage: this upload needs 0.48 MB but only 0.00 MB is free …”, no row created |
+  | `verify` (local build, real data) | 40/40 | all 9 temporary projects exist and are listed on the public site, stored files are H.264 + AAC stereo 48 kHz MP4 with expected dimensions/duration and no rotation metadata, Range 206 + GET 200, and each plays in the public modal on desktop and mobile (close button inside viewport, no horizontal overflow, no page errors) |
+
+  Uploaded results (all stored files checked with `ffprobe`; original source clips are never modified):
+
+  | Test clip (source) | Target | Stored | Output | Preview / compare | Submit (reused) |
+  |---|---|---|---|---|---|
+  | 2.2 MB · 5 s · 1280×720 | 500 KB | **0.479 MB** | 960×540 H.264/AAC 801 kbps | 5 s | 3.8 s |
+  | 2.2 MB · 5 s · 1280×720 | 1 MB | **0.851 MB** | 1280×720 1424 kbps | 14.5 s | 2.7 s |
+  | 12 MB · 6 s · 1920×1080 | 5 MB | **4.276 MB** | 1920×1080 5962 kbps | 14.5 s | 6.2 s |
+  | 2.2 MB · 5 s · 1280×720 | Auto | **2.194 MB** (unchanged) | 1280×720 3680 kbps | — | 5.5 s |
+  | 2.2 MB · 5 s · 1280×720 + rotate 90 | 500 KB | **0.475 MB** | 540×960 upright, no rotation metadata | 4.8 s | 3.0 s |
+  | **104 MB** · 31 s · 1080×1920 portrait | Auto → 47 MB | **21.915 MB** | 1080×1920 5924 kbps | 40.8 s | 24.8 s |
+  | **202 MB** · 45 s · 1920×1080 landscape | Auto → 47 MB | **33.142 MB** | 1920×1080 6176 kbps | 51.0 s | 35.4 s |
+  | 72 MB · 240 s · 640×360 long | Auto → 47 MB | **19.53 MB** | 640×360 683 kbps | 37.9 s | 21.9 s |
+  | 104 MB · 31 s · 1080×1920 (limit 95 MB build) | Auto → 10 MB | **9.78 MB** | 1080×1920 2644 kbps | 42.7 s | 12.5 s |
+
+  - Plan examples: 104 MB / 31 s portrait 500 KB → refused (“500 KB is too small for this 00:31 clip — compression will not start. Only about 60 kbps would be left for video at 360×640, below the 312 kbps minimum for acceptable quality. Use 5 MB or larger…”); Auto → 1080×1920 capped at 5720+128 kbps (estimate 23.0 MB, actual 21.9 MB).
+  - Also re-run on the final default build: `npm.cmd run seo:check` **36/36**, `seo-qa.mjs` local **27/27**, pure tests **72/72**. The older single-target suites (`compress-check.mjs`, `limit-check.mjs`) are **superseded** by `adaptive-check.mjs` (they tested the previous fixed 47 MB / 50 MB flow).
 
 > Note: pausing/rewinding a streaming preview cancels pending HTTP range requests in the browser (`net::ERR_ABORTED` on the range request). That is normal media behaviour, not a console error.
 
