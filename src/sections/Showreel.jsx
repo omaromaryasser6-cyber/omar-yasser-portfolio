@@ -5,12 +5,14 @@ import Reveal from '../components/ui/Reveal';
 import SmartVideo from '../components/ui/SmartVideo';
 import { SHOWREEL } from '../data/site';
 import { usePlayer } from '../context/PlayerContext';
+import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap } from '../lib/gsap';
 import { resolveMediaUrl } from '../lib/media';
 
 export default function Showreel() {
   const { openVideo } = usePlayer();
+  const { t, lang } = useUi();
   const [hovered, setHovered] = useState(false);
   const frameRef = useRef(null);
   const reduced = usePrefersReducedMotion();
@@ -36,7 +38,7 @@ export default function Showreel() {
     return () => ctx.revert();
   }, [reduced]);
 
-  const handleOpen = () => openVideo(SHOWREEL);
+  const handleOpen = () => openVideo({ ...SHOWREEL, categoryLabel: t('showreel.label') });
 
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -58,27 +60,25 @@ export default function Showreel() {
         <div className="section-head showreel__head">
           <div className="section-head__left">
             <Reveal as="p" className="section-label">
-              <span>01</span> Showreel
+              <span>01</span> {t('showreel.label')}
             </Reveal>
             <SplitHeading
+              key={`showreel-title-${lang}`}
               as="h2"
               id="showreel-title"
               className="section-title showreel__title"
-              parts={[{ text: 'THE ' }, { text: 'reel.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('showreel.titleA') }, { text: t('showreel.titleB'), className: 'serif gradient-text' }]}
               mode="chars"
               stagger={0.04}
             />
           </div>
 
           <Reveal className="section-head__right" delay={0.1}>
-            <p className="section-copy">
-              A cinematic collection of frames, rhythm and motion. Press play, turn the sound up and see how stories
-              come together.
-            </p>
+            <p className="section-copy">{t('showreel.copy')}</p>
             <div className="showreel__meta">
-              <span>2026</span>
+              <span>{t('showreel.year')}</span>
               <i aria-hidden="true" />
-              <span>{SHOWREEL.isPlaceholder ? 'Placeholder reel' : 'Official showreel'}</span>
+              <span>{SHOWREEL.isPlaceholder ? t('showreel.placeholderReel') : t('showreel.official')}</span>
             </div>
           </Reveal>
         </div>
@@ -93,9 +93,9 @@ export default function Showreel() {
             onKeyDown={handleKeyDown}
             onPointerEnter={handlePointerEnter}
             onPointerLeave={handlePointerLeave}
-            aria-label="Play the Omar Yasser showreel"
+            aria-label={t('showreel.frameAria')}
             data-cursor="play"
-            data-cursor-label="Play"
+            data-cursor-label={t('common.play')}
           >
             <SmartVideo
               src={resolveMediaUrl(SHOWREEL.preview || SHOWREEL.video)}
@@ -113,25 +113,25 @@ export default function Showreel() {
 
             <div className="showreel__top">
               <span className="showreel__tag">
-                <i aria-hidden="true" /> Showreel — 2026
+                <i aria-hidden="true" /> {t('showreel.tag')}
               </span>
-              {SHOWREEL.isPlaceholder && <span className="showreel__placeholder">Placeholder</span>}
+              {SHOWREEL.isPlaceholder && <span className="showreel__placeholder">{t('showreel.placeholder')}</span>}
             </div>
 
             <div className="showreel__center">
               <span className="showreel__play" aria-hidden="true">
                 <Play size={30} fill="currentColor" strokeWidth={0} />
               </span>
-              <span className="showreel__play-label">{hovered ? 'Click to watch the full reel' : 'Play showreel'}</span>
+              <span className="showreel__play-label">{hovered ? t('showreel.clickWatch') : t('showreel.play')}</span>
             </div>
 
             <div className="showreel__bottom">
               <div className="showreel__caption">
-                <strong>Omar Yasser — Showreel</strong>
-                <span>{SHOWREEL.isPlaceholder ? 'Official showreel coming soon' : SHOWREEL.title}</span>
+                <strong>{t('showreel.caption')}</strong>
+                <span>{SHOWREEL.isPlaceholder ? t('showreel.comingSoon') : SHOWREEL.title}</span>
               </div>
               <span className="showreel__fullscreen">
-                Watch fullscreen <ArrowUpRight size={16} />
+                {t('showreel.watchFullscreen')} <ArrowUpRight size={16} />
               </span>
             </div>
           </div>
@@ -139,8 +139,9 @@ export default function Showreel() {
 
         {SHOWREEL.isPlaceholder && (
           <Reveal as="p" className="showreel__note" delay={0.08}>
-            The official showreel has not been supplied yet. This is a branded placeholder — replace{' '}
-            <code>public/assets/videos/showreel.mp4</code> when it is ready.
+            {t('showreel.notePrefix')}
+            <code>public/assets/videos/showreel.mp4</code>
+            {t('showreel.noteSuffix')}
           </Reveal>
         )}
       </div>

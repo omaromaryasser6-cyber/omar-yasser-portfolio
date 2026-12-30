@@ -3,16 +3,18 @@ import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import SplitHeading from '../components/ui/SplitHeading';
 import MagneticButton from '../components/ui/MagneticButton';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
+import { useUi } from '../context/UiContext';
 import { gsap } from '../lib/gsap';
 import { scrollToHash } from '../lib/smoothScroll';
 import { resolveMediaUrl } from '../lib/media';
 
 const RING_TEXT =
-  'VIDEO EDITOR  •  MOTION GRAPHICS  •  STORYTELLER  •  VIDEO EDITOR  •  MOTION GRAPHICS  •  STORYTELLER  •  ';
+  'VIDEO EDITOR  \u2022  MOTION GRAPHICS  \u2022  STORYTELLER  \u2022  VIDEO EDITOR  \u2022  MOTION GRAPHICS  \u2022  STORYTELLER  \u2022  ';
 
 export default function Hero({ ready }) {
   const heroRef = useRef(null);
   const reduced = usePrefersReducedMotion();
+  const { t, lang } = useUi();
 
   // Entrance choreography, triggered the moment the preloader curtain lifts.
   useLayoutEffect(() => {
@@ -86,31 +88,31 @@ export default function Hero({ ready }) {
         <span className="hero__glow hero__glow--two" />
         <span className="hero__grid" />
         <span className="hero__watermark">OY</span>
-        <span className="hero__side-label">Portfolio — Vol. 01</span>
+        <span className="hero__side-label">{t('hero.sideLabel')}</span>
       </div>
 
       <div className="container hero__inner">
         <div className="hero__eyebrow" data-hero="eyebrow">
           <span className="hero__pulse" aria-hidden="true" />
-          <span>Video Editor</span>
+          <span>{t('hero.role1')}</span>
           <i aria-hidden="true" />
-          <span>Motion Graphics Designer</span>
+          <span>{t('hero.role2')}</span>
         </div>
 
-        <h1 id="hero-title" className="hero__title" aria-label="I DON'T JUST EDIT VIDEOS. I CREATE EXPERIENCES.">
+        <h1 id="hero-title" className="hero__title" aria-label={t('hero.ariaTitle')} key={`title-${lang}`}>
           <span className="hero__line hero__line--one">
-            <SplitHeading as="span" parts={[{ text: "I DON'T JUST" }]} mode="chars" play={ready} delay={0.06} stagger={0.026} />
+            <SplitHeading as="span" parts={[{ text: t('hero.title1') }]} mode="chars" play={ready} delay={0.06} stagger={0.026} />
           </span>
           <span className="hero__line hero__line--two">
-            <SplitHeading as="span" parts={[{ text: 'EDIT VIDEOS.' }]} mode="chars" play={ready} delay={0.3} stagger={0.026} />
+            <SplitHeading as="span" parts={[{ text: t('hero.title2') }]} mode="chars" play={ready} delay={0.3} stagger={0.026} />
           </span>
           <span className="hero__line hero__line--three">
-            <SplitHeading as="span" parts={[{ text: 'I CREATE' }]} mode="words" play={ready} delay={0.62} stagger={0.09} />
+            <SplitHeading as="span" parts={[{ text: t('hero.title3') }]} mode="words" play={ready} delay={0.62} stagger={0.09} />
           </span>
           <span className="hero__line hero__line--four">
             <SplitHeading
               as="span"
-              parts={[{ text: 'experiences.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('hero.title4'), className: 'serif gradient-text' }]}
               mode="chars"
               play={ready}
               delay={0.8}
@@ -140,7 +142,7 @@ export default function Hero({ ready }) {
           <div className="hero__portrait-mask">
             <img
               src={resolveMediaUrl('/assets/images/profile/omar.webp')}
-              alt="Portrait of Omar Yasser, video editor and motion graphics designer"
+              alt={t('hero.portraitAlt')}
               width="288"
               height="288"
               fetchPriority="high"
@@ -150,35 +152,33 @@ export default function Hero({ ready }) {
           </div>
 
           <span className="hero__chip hero__chip--top">
-            <i aria-hidden="true" /> Open for projects
+            <i aria-hidden="true" /> {t('hero.open')}
           </span>
           <span className="hero__chip hero__chip--bottom" aria-hidden="true">
-            Cut <i /> Motion <i /> Grade
+            {t('hero.cut')} <i /> {t('hero.motion')} <i /> {t('hero.grade')}
           </span>
         </div>
 
         <div className="hero__sub" data-hero="sub">
-          <p>
-            Turning ideas into powerful visual stories through professional video editing and motion graphics.
-          </p>
+          <p>{t('hero.sub')}</p>
         </div>
 
         <div className="hero__actions" data-hero="actions">
           <MagneticButton href="#work" variant="primary" icon={<ArrowDown size={16} />}>
-            View My Work
+            {t('hero.viewWork')}
           </MagneticButton>
           <MagneticButton href="#contact" variant="ghost" icon={<ArrowUpRight size={16} />}>
-            Let&apos;s Work Together
+            {t('hero.workTogether')}
           </MagneticButton>
         </div>
 
         <div className="hero__meta" data-hero="meta">
           <a href="#showreel" className="hero__scroll" onClick={handleScrollCue} data-cursor="hover">
             <span className="hero__scroll-dot" aria-hidden="true" />
-            <span>Scroll to explore</span>
+            <span>{t('hero.scroll')}</span>
           </a>
           <span className="hero__meta-right">
-            Portfolio — Vol. 01 <i aria-hidden="true" /> Available for projects
+            {t('hero.vol')} <i aria-hidden="true" /> {t('hero.available')}
           </span>
         </div>
       </div>

@@ -1,0 +1,938 @@
+/* ==================================================================
+   INTERACTIVE LAYER — toggles, cursor, water ripple, robot companion,
+   Blue & Black theme tokens, RTL adjustments and reduced-motion rules.
+   Loaded last so it can refine the base styles without touching them.
+================================================================== */
+
+/* ------------------------------------------------------------------
+   1. Blue & Black theme tokens (Theme 2)
+   The original warm palette in tokens.css stays the default; these
+   overrides only apply when <html data-theme="blue"> is set.
+------------------------------------------------------------------ */
+html[data-theme='blue'] {
+  --bg: #03060d;
+  --bg-2: #050b18;
+  --bg-3: #081428;
+  --bg-4: #0b1d3a;
+  --surface: rgba(140, 200, 255, 0.045);
+  --surface-2: rgba(140, 200, 255, 0.09);
+  --line: rgba(130, 190, 255, 0.14);
+  --line-strong: rgba(130, 200, 255, 0.3);
+
+  --cream: #eef6ff;
+  --cream-soft: #cfe2f7;
+  --muted: #93aac8;
+  --muted-2: #627a9c;
+
+  --rose: #6fc4ff;
+  --peach: #9be7ff;
+  --pink: #2f8dff;
+  --burgundy: #0b3d91;
+  --burgundy-deep: #061c4a;
+  --ink: #03101f;
+
+  --gradient-warm: linear-gradient(118deg, #c9f4ff 0%, #6cc8ff 46%, #2f8dff 100%);
+  --gradient-warm-soft: linear-gradient(118deg, rgba(120, 220, 255, 0.16), rgba(47, 141, 255, 0.08));
+  --gradient-dark: linear-gradient(160deg, #07162e 0%, #030812 100%);
+
+  --shadow-glow: 0 24px 70px -24px rgba(47, 141, 255, 0.5);
+}
+
+html[data-theme='blue'] body {
+  background: var(--bg);
+}
+
+/* Smooth colour cross-fade only while the user is switching themes
+   (the class is added for ~700ms by UiContext, so first paint never transitions). */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-property: background-color, border-color, color, fill, stroke, box-shadow, text-shadow, opacity !important;
+  transition-duration: 0.65s !important;
+  transition-timing-function: ease !important;
+}
+
+/* ------------------------------------------------------------------
+   2. Language / theme toggles in the navbar
+------------------------------------------------------------------ */
+.nav__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-inline-end: 4px;
+  margin-inline-end: 2px;
+  border-inline-end: 1px solid var(--line);
+}
+
+.ui-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--cream-soft);
+  font-family: var(--font-body);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.3s ease,
+    background-color 0.3s ease,
+    color 0.3s ease,
+    box-shadow 0.35s ease,
+    transform 0.3s var(--ease);
+}
+
+.ui-toggle svg {
+  color: var(--peach);
+  flex-shrink: 0;
+  transition: color 0.3s ease;
+}
+
+.ui-toggle:hover {
+  border-color: var(--peach);
+  background: var(--surface-2);
+  color: var(--cream);
+  box-shadow: 0 0 24px -10px var(--peach);
+  transform: translateY(-1px);
+}
+
+.ui-toggle:active {
+  transform: scale(0.94);
+}
+
+.ui-toggle:focus-visible {
+  outline: 2px solid var(--peach);
+  outline-offset: 3px;
+}
+
+.ui-toggle__text {
+  min-width: 19px;
+  text-align: center;
+}
+
+.ui-toggle--theme {
+  width: 38px;
+  padding: 0;
+}
+
+.ui-toggle__icons {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+}
+
+.ui-toggle__icon {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  transition:
+    transform 0.5s var(--ease),
+    opacity 0.35s ease;
+}
+
+.ui-toggle__icon--sun {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+.ui-toggle__icon--moon {
+  opacity: 0;
+  transform: rotate(-90deg) scale(0.4);
+}
+
+.ui-toggle--theme.is-blue {
+  border-color: var(--peach);
+  background: rgba(47, 141, 255, 0.14);
+  box-shadow: 0 0 22px -8px var(--peach);
+}
+
+.ui-toggle--theme.is-blue .ui-toggle__icon--sun {
+  opacity: 0;
+  transform: rotate(90deg) scale(0.4);
+}
+
+.ui-toggle--theme.is-blue .ui-toggle__icon--moon {
+  opacity: 1;
+  transform: rotate(0deg) scale(1);
+}
+
+/* ------------------------------------------------------------------
+   3. Custom cursor + water ripple canvas
+   (replaces the earlier simple cursor rules from base.css)
+------------------------------------------------------------------ */
+.cursor:not(.is-enabled) {
+  display: none !important;
+}
+
+.ripple-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+}
+
+.cursor--text .cursor__ring {
+  width: 3px;
+  height: 30px;
+  border-color: transparent;
+  border-radius: 3px;
+  background: var(--peach);
+  box-shadow: 0 0 16px -2px var(--peach);
+}
+
+.cursor--text .cursor__dot {
+  opacity: 0;
+}
+
+.cursor--button .cursor__ring {
+  width: 64px;
+  height: 64px;
+  border-color: var(--peach);
+  background: rgba(255, 208, 176, 0.08);
+  box-shadow: 0 0 30px -6px var(--peach);
+}
+
+.cursor--link .cursor__ring {
+  width: 52px;
+  height: 52px;
+  border-color: var(--rose);
+  background: rgba(242, 164, 180, 0.06);
+  box-shadow: 0 0 26px -6px var(--rose);
+}
+
+.cursor--link .cursor__dot {
+  background: var(--rose);
+  box-shadow: 0 0 14px var(--rose);
+}
+
+.cursor--drag .cursor__ring {
+  width: 68px;
+  height: 68px;
+  border-style: dashed;
+  border-color: var(--peach);
+  border-radius: 16px;
+  background: rgba(255, 208, 176, 0.05);
+  box-shadow: 0 0 28px -8px var(--peach);
+}
+
+.cursor--drag .cursor__ring::before {
+  content: '↔';
+  color: var(--peach);
+  font-size: 16px;
+  line-height: 1;
+}
+
+.cursor--play .cursor__ring,
+.cursor--view .cursor__ring {
+  width: 88px;
+  height: 88px;
+  border-color: transparent;
+  background: var(--peach);
+  box-shadow: 0 14px 50px -10px var(--peach);
+}
+
+.cursor--play .cursor__label,
+.cursor--view .cursor__label {
+  opacity: 1;
+  color: var(--ink);
+}
+
+.cursor--play .cursor__dot,
+.cursor--view .cursor__dot {
+  opacity: 0;
+}
+
+.cursor--default .cursor__ring,
+.cursor--text .cursor__ring,
+.cursor--button .cursor__ring,
+.cursor--link .cursor__ring,
+.cursor--drag .cursor__ring {
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.03),
+    0 0 22px -8px var(--peach),
+    0 0 44px -18px var(--pink);
+}
+
+.cursor--default .cursor__ring {
+  background: rgba(255, 208, 176, 0.025);
+}
+
+.cursor__dot.is-down {
+  opacity: 0.4;
+}
+
+.cursor__ring.is-down {
+  border-color: var(--pink);
+  background: rgba(228, 93, 127, 0.16);
+}
+
+.cursor__click {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--peach);
+  border-radius: 50%;
+  box-shadow: 0 0 18px -2px var(--peach);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.cursor__dot,
+.cursor__ring {
+  will-change: transform;
+}
+
+.has-custom-cursor,
+.has-custom-cursor * {
+  cursor: none !important;
+}
+
+.has-custom-cursor input,
+.has-custom-cursor textarea {
+  cursor: text !important;
+}
+
+/* Blue theme cursor accents */
+html[data-theme='blue'] .cursor__dot {
+  background: var(--peach);
+  box-shadow: 0 0 16px var(--peach);
+}
+
+html[data-theme='blue'] .cursor__ring {
+  border-color: rgba(155, 231, 255, 0.65);
+}
+
+/* ------------------------------------------------------------------
+   4. Robot companion
+------------------------------------------------------------------ */
+.robot {
+  position: fixed;
+  inset-inline-end: clamp(12px, 2.2vw, 30px);
+  bottom: clamp(12px, 2.2vw, 26px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.7s var(--ease);
+}
+
+.robot.is-ready {
+  opacity: 1;
+}
+
+.robot > * {
+  pointer-events: auto;
+}
+
+.robot__stage {
+  position: relative;
+  display: block;
+  width: clamp(96px, 9.5vw, 132px);
+  aspect-ratio: 200 / 264;
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  outline: none;
+}
+
+.robot__stage:focus-visible {
+  outline: 2px solid var(--peach);
+  outline-offset: 6px;
+}
+
+.robot__aura {
+  position: absolute;
+  inset: -14% -26% -10% -26%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 54%, rgba(120, 205, 255, 0.3) 0%, rgba(90, 160, 255, 0.1) 42%, transparent 70%);
+  filter: blur(4px);
+  pointer-events: none;
+  animation: robot-aura 4.6s ease-in-out infinite;
+  transition: opacity 0.5s ease, filter 0.5s ease;
+}
+
+.robot__svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.55));
+  animation: robot-float 4.4s ease-in-out infinite;
+  transition: filter 0.5s ease;
+}
+
+.robot__part,
+.robot__inner,
+.robot__eye [data-part] {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.robot__inner {
+  will-change: transform, opacity;
+}
+
+.robot__shadow {
+  fill: rgba(0, 0, 0, 0.42);
+  filter: blur(4px);
+}
+
+.robot__halo {
+  opacity: 0.7;
+  animation: robot-halo 4.6s ease-in-out infinite;
+}
+
+.robot__core,
+.robot__core-glow {
+  animation: robot-pulse 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.robot__antenna {
+  animation: robot-pulse 2.2s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.robot__eyelid {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transform: scaleY(0);
+  pointer-events: none;
+}
+
+.robot.is-blinking .robot__eyelid {
+  animation: robot-blink 0.17s ease-in-out;
+}
+
+.robot.is-exploded .robot__aura {
+  opacity: 1;
+  filter: blur(2px) brightness(1.3);
+}
+
+.robot.is-exploded .robot__svg {
+  filter: drop-shadow(0 0 22px rgba(80, 180, 255, 0.65)) drop-shadow(0 16px 22px rgba(0, 0, 0, 0.5));
+}
+
+html[data-theme='warm'] .robot__aura {
+  background: radial-gradient(circle at 50% 54%, rgba(110, 190, 255, 0.26) 0%, rgba(228, 93, 127, 0.12) 46%, transparent 72%);
+}
+
+@keyframes robot-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -5px;
+  }
+}
+
+@keyframes robot-aura {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+@keyframes robot-halo {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes robot-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes robot-blink {
+  0%,
+  100% {
+    transform: scaleY(0);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Speech bubble */
+.robot__bubble {
+  position: absolute;
+  bottom: calc(100% + 14px);
+  inset-inline-end: 0;
+  width: min(306px, calc(100vw - 28px));
+  padding: 13px 15px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(26, 13, 19, 0.94) 0%, rgba(11, 6, 8, 0.96) 100%);
+  box-shadow:
+    0 26px 60px -28px rgba(0, 0, 0, 0.95),
+    0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  color: var(--cream);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(10px) scale(0.94);
+  transform-origin: bottom right;
+  pointer-events: none;
+  transition:
+    opacity 0.32s ease,
+    transform 0.42s var(--ease),
+    visibility 0.32s ease;
+}
+
+html[dir='rtl'] .robot__bubble {
+  transform-origin: bottom left;
+}
+
+.robot__bubble.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  pointer-events: auto;
+}
+
+.robot__bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  inset-inline-end: 34px;
+  width: 12px;
+  height: 12px;
+  border-inline-end: 1px solid var(--line-strong);
+  border-bottom: 1px solid var(--line-strong);
+  background: rgba(14, 8, 11, 0.97);
+  transform: rotate(45deg);
+}
+
+html[data-theme='blue'] .robot__bubble {
+  background: linear-gradient(160deg, rgba(8, 20, 40, 0.94) 0%, rgba(3, 8, 18, 0.97) 100%);
+  box-shadow:
+    0 26px 60px -28px rgba(0, 0, 0, 0.95),
+    0 0 34px -18px rgba(80, 180, 255, 0.7);
+}
+
+html[data-theme='blue'] .robot__bubble::after {
+  background: rgba(5, 13, 26, 0.97);
+}
+
+.robot__bubble-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 7px;
+}
+
+.robot__bubble-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--peach);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.robot__bubble-tag i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--peach);
+  box-shadow: 0 0 10px var(--peach);
+  animation: robot-pulse 1.8s ease-in-out infinite;
+}
+
+.robot__bubble-close {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: -5px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    color 0.25s ease,
+    background-color 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.robot__bubble-close:hover {
+  color: var(--cream);
+  background: var(--surface-2);
+  border-color: var(--line);
+}
+
+.robot__bubble-close:focus-visible,
+.robot__bubble-replay:focus-visible,
+.robot__replay:focus-visible {
+  outline: 2px solid var(--peach);
+  outline-offset: 2px;
+}
+
+.robot__bubble-text {
+  min-height: 3.6em;
+  margin: 0 0 9px;
+  color: var(--cream);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.8;
+  text-align: start;
+}
+
+html[lang='ar'] .robot__bubble-text {
+  font-size: 13px;
+  line-height: 1.95;
+}
+
+.robot__caret {
+  display: inline-block;
+  width: 2px;
+  height: 1em;
+  margin-inline-start: 3px;
+  vertical-align: -0.14em;
+  background: var(--peach);
+  animation: robot-caret 0.8s steps(2, start) infinite;
+}
+
+@keyframes robot-caret {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.robot__bubble-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.robot__bubble-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-body);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    color 0.25s ease,
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.robot__bubble-replay:hover {
+  color: var(--peach);
+  border-color: var(--peach);
+  background: var(--surface);
+}
+
+.robot__replay {
+  position: absolute;
+  bottom: 4px;
+  inset-inline-start: -6px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: rgba(15, 8, 12, 0.85);
+  color: var(--peach);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgba(0, 0, 0, 0.9);
+  transition:
+    opacity 0.3s ease,
+    transform 0.35s var(--ease),
+    border-color 0.25s ease,
+    background-color 0.25s ease;
+}
+
+.robot__replay:hover {
+  border-color: var(--peach);
+  transform: translateY(-2px) scale(1.06);
+}
+
+.robot__replay.is-hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(0.7);
+}
+
+/* ------------------------------------------------------------------
+   5. RTL refinements (Arabic)
+------------------------------------------------------------------ */
+html[dir='rtl'] .nav__inner {
+  padding: 10px 12px 10px 22px;
+  padding-block: 10px;
+  padding-inline: 22px 12px;
+}
+
+html[dir='rtl'] .mobile-menu__link svg {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+html[dir='rtl'] .reels__count {
+  margin-right: 0;
+  margin-left: auto;
+}
+
+html[dir='rtl'] .contact__call {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+html[dir='rtl'] .work__empty .btn {
+  margin-left: 0;
+  margin-right: auto;
+}
+
+html[dir='rtl'] .hero__side-label {
+  right: auto;
+  inset-inline-end: 22px;
+}
+
+html[dir='rtl'] .nav__progress i {
+  transform-origin: right center;
+}
+
+html[dir='rtl'] .work__filters,
+html[dir='rtl'] .work__meta,
+html[dir='rtl'] .showreel__meta {
+  justify-content: flex-start;
+}
+
+/* Arabic script must not carry Latin tracking (it breaks the joined letterforms). */
+html[lang='ar'] :where(p, h1, h2, h3, h4, h5, h6, a, button, span, small, strong, li, em, blockquote) {
+  letter-spacing: 0 !important;
+}
+
+/* Arabic display headings: Anton has no Arabic glyphs, so give the fallback stack room to breathe. */
+html[lang='ar'] {
+  --font-display: 'Anton', 'Segoe UI', Tahoma, 'Arial', sans-serif;
+}
+
+html[lang='ar'] :where(.hero__title, .section-title, .contact__title, .footer__logo, .mobile-menu__label, .preloader__brand) {
+  line-height: 1.22;
+  text-transform: none;
+}
+
+html[lang='ar'] .hero__line {
+  line-height: 1.16;
+}
+
+html[lang='ar'] .hero__title {
+  font-weight: 800;
+}
+
+html[lang='ar'] .section-title,
+html[lang='ar'] .contact__title {
+  font-weight: 800;
+}
+
+html[lang='ar'] .hero__line--one,
+html[lang='ar'] .hero__line--two {
+  font-size: 0.92em;
+}
+
+/* ------------------------------------------------------------------
+   6. Responsive — tablet & mobile
+------------------------------------------------------------------ */
+@media (max-width: 1024px) {
+  .nav__inner {
+    padding-block: 8px;
+    padding-inline: 18px 10px;
+  }
+
+  .robot__stage {
+    width: 108px;
+  }
+}
+
+@media (max-width: 680px) {
+  .nav__tools {
+    gap: 4px;
+    padding-inline-end: 4px;
+    margin-inline-end: 0;
+  }
+
+  .ui-toggle {
+    height: 34px;
+    padding: 0 9px;
+    font-size: 9.5px;
+    gap: 4px;
+  }
+
+  .ui-toggle--theme {
+    width: 34px;
+  }
+
+  .robot {
+    inset-inline-end: 8px;
+    bottom: 10px;
+  }
+
+  .robot__stage {
+    width: 82px;
+  }
+
+  .robot__bubble {
+    width: min(250px, calc(100vw - 22px));
+    padding: 11px 12px 9px;
+    border-radius: 16px;
+  }
+
+  .robot__bubble-text {
+    min-height: 2.6em;
+    font-size: 11.5px;
+    line-height: 1.75;
+  }
+
+  html[lang='ar'] .robot__bubble-text {
+    font-size: 12px;
+    line-height: 1.85;
+  }
+
+  .robot__replay {
+    width: 26px;
+    height: 26px;
+  }
+}
+
+@media (max-width: 420px) {
+  .nav__logo-text {
+    display: none;
+  }
+
+  .nav__inner {
+    padding-inline: 14px 8px;
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .robot__stage {
+    width: 74px;
+  }
+
+  .robot__bubble {
+    width: min(250px, calc(100vw - 24px));
+    padding: 9px 11px 8px;
+  }
+
+  .robot__bubble-text {
+    min-height: 0;
+    margin-bottom: 5px;
+    font-size: 11px;
+    line-height: 1.6;
+  }
+
+  .robot__bubble-foot {
+    padding-top: 5px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   7. Touch devices & reduced motion
+------------------------------------------------------------------ */
+@media (hover: none), (pointer: coarse) {
+  .cursor,
+  .ripple-canvas {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor,
+  .ripple-canvas {
+    display: none !important;
+  }
+
+  .has-custom-cursor,
+  .has-custom-cursor * {
+    cursor: auto !important;
+  }
+
+  .robot__aura,
+  .robot__svg,
+  .robot__halo,
+  .robot__core,
+  .robot__core-glow,
+  .robot__antenna,
+  .robot__caret,
+  .robot__bubble-tag i {
+    animation: none !important;
+  }
+
+  .robot__svg {
+    translate: none;
+  }
+
+  .robot__bubble {
+    transition-duration: 0.001ms;
+  }
+
+  html.theme-switching,
+  html.theme-switching *,
+  html.theme-switching *::before,
+  html.theme-switching *::after {
+    transition-duration: 0.001ms !important;
+  }
+}

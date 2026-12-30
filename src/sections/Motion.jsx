@@ -4,12 +4,14 @@ import Reveal from '../components/ui/Reveal';
 import VideoCard from '../components/ui/VideoCard';
 import { usePlayer } from '../context/PlayerContext';
 import { useProjects } from '../context/ProjectsContext';
+import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap } from '../lib/gsap';
 
 export default function Motion() {
   const { openVideo } = usePlayer();
   const { motion: motionProjects } = useProjects();
+  const { t, lang } = useUi();
   const gridRef = useRef(null);
   const reduced = usePrefersReducedMotion();
 
@@ -50,27 +52,27 @@ export default function Motion() {
         <div className="section-head motion__head">
           <div className="section-head__left">
             <Reveal as="p" className="section-label">
-              <span>03</span> Motion Graphics
+              <span>03</span> {t('motion.label')}
             </Reveal>
             <SplitHeading
+              key={`motion-title-${lang}`}
               as="h2"
               id="motion-title"
               className="section-title"
-              parts={[{ text: 'FRAMES IN ' }, { text: 'motion.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('motion.titleA') }, { text: t('motion.titleB'), className: 'serif gradient-text' }]}
               mode="words"
               stagger={0.075}
             />
           </div>
 
           <Reveal className="section-head__right" delay={0.1}>
-            <p className="section-copy">
-              Animated stories, kinetic type and illustrated worlds — each piece built frame by frame with a clear
-              idea and a deliberate rhythm.
-            </p>
+            <p className="section-copy">{t('motion.copy')}</p>
             <div className="motion__meta">
-              <span>{String(motionProjects.length).padStart(2, '0')} pieces</span>
+              <span>
+                {String(motionProjects.length).padStart(2, '0')} {t('motion.pieces')}
+              </span>
               <i aria-hidden="true" />
-              <span>2D animation · Kinetic typography</span>
+              <span>{t('motion.meta')}</span>
             </div>
           </Reveal>
         </div>

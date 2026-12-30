@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { PlayerProvider } from './context/PlayerContext';
 import { ProjectsProvider, useProjects } from './context/ProjectsContext';
+import { UiProvider, useUi } from './context/UiContext';
 import usePrefersReducedMotion from './hooks/usePrefersReducedMotion';
 import { destroySmoothScroll, initSmoothScroll } from './lib/smoothScroll';
 import { ScrollTrigger } from './lib/gsap';
@@ -11,6 +12,7 @@ import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import VideoModal from './components/VideoModal';
 import Marquee from './components/Marquee';
+import RobotCompanion from './components/RobotCompanion';
 
 import Hero from './sections/Hero';
 import Showreel from './sections/Showreel';
@@ -23,6 +25,7 @@ import Contact from './sections/Contact';
 
 function Experience() {
   const reduced = usePrefersReducedMotion();
+  const { t } = useUi();
   const { ready: projectsReady } = useProjects();
   const [introComplete, setIntroComplete] = useState(false);
   const [introDone, setIntroDone] = useState(() => {
@@ -71,7 +74,7 @@ function Experience() {
       {projectsReady && (
         <>
           <a href="#main" className="skip-link">
-            Skip to content
+            {t('common.skip')}
           </a>
 
           <CustomCursor />
@@ -93,6 +96,8 @@ function Experience() {
 
           <Footer />
           <VideoModal />
+
+          {introDone && <RobotCompanion ready={introDone} />}
         </>
       )}
     </>
@@ -101,10 +106,12 @@ function Experience() {
 
 export default function App() {
   return (
-    <ProjectsProvider>
-      <PlayerProvider>
-        <Experience />
-      </PlayerProvider>
-    </ProjectsProvider>
+    <UiProvider>
+      <ProjectsProvider>
+        <PlayerProvider>
+          <Experience />
+        </PlayerProvider>
+      </ProjectsProvider>
+    </UiProvider>
   );
 }

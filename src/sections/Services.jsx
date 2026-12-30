@@ -14,6 +14,7 @@ import SplitHeading from '../components/ui/SplitHeading';
 import Reveal from '../components/ui/Reveal';
 import MagneticButton from '../components/ui/MagneticButton';
 import { SERVICES } from '../data/site';
+import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap } from '../lib/gsap';
 
@@ -22,6 +23,7 @@ const ICONS = { Film, Sparkles, Smartphone, Megaphone, Clapperboard, Palette, Au
 export default function Services() {
   const gridRef = useRef(null);
   const reduced = usePrefersReducedMotion();
+  const { t, lang } = useUi();
 
   useLayoutEffect(() => {
     if (reduced) return undefined;
@@ -57,23 +59,21 @@ export default function Services() {
         <div className="section-head services__head">
           <div className="section-head__left">
             <Reveal as="p" className="section-label">
-              <span>06</span> Services
+              <span>06</span> {t('services.label')}
             </Reveal>
             <SplitHeading
+              key={`services-title-${lang}`}
               as="h2"
               id="services-title"
               className="section-title"
-              parts={[{ text: 'WHAT I BRING TO ' }, { text: 'the cut.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('services.titleA') }, { text: t('services.titleB'), className: 'serif gradient-text' }]}
               mode="words"
               stagger={0.07}
             />
           </div>
 
           <Reveal className="section-head__right" delay={0.1}>
-            <p className="section-copy">
-              From the first hook to the final mix, every service is built around one goal: making the story land
-              with clarity, feeling and craft.
-            </p>
+            <p className="section-copy">{t('services.copy')}</p>
           </Reveal>
         </div>
 
@@ -93,8 +93,8 @@ export default function Services() {
                     <Icon size={24} strokeWidth={1.5} />
                   </span>
                 </div>
-                <h3 className="service-card__title">{service.title}</h3>
-                <p className="service-card__desc">{service.description}</p>
+                <h3 className="service-card__title">{t(service.titleKey)}</h3>
+                <p className="service-card__desc">{t(service.descKey)}</p>
                 <span className="service-card__arrow" aria-hidden="true">
                   <ArrowUpRight size={16} />
                 </span>
@@ -105,10 +105,11 @@ export default function Services() {
 
         <Reveal className="services__foot" delay={0.05}>
           <p>
-            Have a different kind of story in mind? <span className="serif">Let&apos;s shape it together.</span>
+            {t('services.footA')}
+            <span className="serif">{t('services.footB')}</span>
           </p>
           <MagneticButton href="#contact" variant="ghost" icon={<ArrowUpRight size={16} />}>
-            Start a Conversation
+            {t('services.cta')}
           </MagneticButton>
         </Reveal>
       </div>

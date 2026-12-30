@@ -84,6 +84,9 @@ export default function SplitHeading({
           return <br key={`br-${partIndex}`} aria-hidden="true" />;
         }
         const words = part.text.split(/(\s+)/).filter(Boolean);
+        // Arabic is a joined script: splitting it per character would break letter connections,
+        // so Arabic parts always reveal word-by-word even when the heading asks for chars.
+        const partMode = mode === 'chars' && !/[\u0600-\u06FF]/.test(part.text) ? 'chars' : 'words';
         // Gradient text must live on each transformed unit: background-clip:text on an
         // ancestor does not paint through transformed (stacking-context) children.
         const unitClass = part.className?.includes('gradient-text') ? ' gradient-text' : '';
@@ -91,7 +94,7 @@ export default function SplitHeading({
           <span key={`part-${partIndex}`} className={`split-part ${part.className || ''}`} aria-hidden="true">
             {words.map((word, wordIndex) => {
               if (/^\s+$/.test(word)) return ' ';
-              if (mode === 'chars') {
+              if (partMode === 'chars') {
                 return (
                   <span className="split-word" key={`w-${wordIndex}`}>
                     {Array.from(word).map((char, charIndex) => (

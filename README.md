@@ -38,6 +38,8 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 - إضافة وتعديل وحذف المشاريع، رفع الفيديو (مع كشف المدة والأبعاد والاتجاه وغلاف تلقائي WebP) أو استبداله، العنوان والوصف والتصنيف والوسوم.
 - النشر كمسودة أو مباشرة، التمييز (Featured)، إضافة/إزالة من شريط Selected Reels، والترتيب بالسحب أو الأسهم لقسمي Work و Reels.
 - **ضغط فيديو تكيّفي (Adaptive Video Compression) قبل الرفع:** داخل محرر المشروع قائمة **Compression target**: `Auto` (أفضل جودة ممكنة ضمن المساحة المتاحة فعلًا) أو حجم مستهدف محدد: **500 KB · 1 MB · 5 MB · 10 MB · 20 MB · 30 MB · 47 MB**. المحرر يحلّل الفيديو (المدة، الدقة، الاتجاه، حركة/تفاصيل الصورة) ويختار تلقائيًا الدقة ومعدل بت الفيديو والصوت، ويعرض «خطة الضغط» قبل البدء (الدقة، kbps، الحجم المتوقع، تقييم الجودة). لو كان الوصول للهدف يعني جودة غير مقبولة (فيديو طويل وهدف صغير جدًا) **لا يبدأ الضغط** ويظهر تحذير واضح مع اقتراح أكبر حجم مناسب وزر لاختياره. زر **Compress & compare** ينشئ نسخة مضغوطة داخل المتصفح ويعرض **الأصل مقابل المضغوط** جانبًا إلى جانب للمعاينة قبل الرفع، ثم يُعاد استخدام نفس النسخة عند الحفظ (بدون ضغط ثانٍ). الناتج دائمًا **MP4 (H.264 + AAC)** بمقاس زوجي، بنفس الاتجاه والأبعاد النسبية والمدة ومزامنة الصوت، مع تدوير الفيديو المُدوَّن في البيانات إلى بكسل فعلي (بدون بيانات rotation)، ودون تكبير الفيديوهات الصغيرة. التقدّم بنسبة مئوية حقيقية، وزر **Cancel** يلغي الضغط أو الرفع فورًا، وإعادة محاولة تلقائية عند انقطاع الشبكة، وتراجع كامل (حذف أي ملف جزئي) عند الفشل أو الإلغاء، وإعادة فحص المساحة بعد الضغط. يحتاج متصفحًا يدعم WebCodecs (Chrome / Edge حديث على كمبيوتر). **الفيديو الأصلي على جهازك وفي Supabase لا يُعدَّل أبدًا** — الضغط يحدث في المتصفح فقط والنسخة المضغوطة تُرفع بمسار جديد.
+- **لوحة «Selected Reels order» (جديدة):** ترتيب ريلز الواجهة بمسودة محلية + **Save Order** صريح، بالسحب والإفلات أو الأسهم ↑ ↓ مع أرقام ترتيب `01..09` وصور مصغّرة، وزر **Reset Order** لإلغاء المسودة. لا شيء يُكتب في قاعدة البيانات قبل الحفظ، وأثناء الحفظ يُعطَّل الزر وتُقفل الصفوف وتُتجاهل الضغطات المكررة، وعند الفشل تبقى المسودة مع رسالة خطأ. تعيد استخدام عمود `reels_order` ودالة `reorder_projects` الموجودين دون أي تعديل على قاعدة البيانات. (التفاصيل في `ADMIN_SETUP.ar.md`.)
+- **إبقاء Supabase نشطًا (Keep-Alive):** ملف `.github/workflows/supabase-keep-alive.yml` يرسل طلب قراءة صغيرًا يوميًا (cron + تشغيل يدوي) بمفتاح anon/publishable فقط لتقليل احتمال إيقاف المشروع المجاني بسبب الخمول — التفاصيل والحدود في [`SUPABASE_KEEP_ALIVE_SETUP.md`](./SUPABASE_KEEP_ALIVE_SETUP.md).
 - **لوحة Storage في لوحة التحكم:** إجمالي المستخدَم من الحد المسموح (`VITE_STORAGE_LIMIT_MB`، افتراضيًا 1000MB تحت سقف الخطة المجانية 1GB)، عدد الفيديوهات، المساحة الحرة، حجم الصور المصغّرة، حجم كل فيديو وتاريخه والمشروع المرتبط به، معاينة أي ملف، وحذف الملفات غير المرتبطة بأي مشروع. **الرفع يُمنع قبل بدايته** برسالة واضحة إذا كان سيتجاوز الحد المسموح، مع تحذير عند بلوغ 90% منه. مساحة التخزين الفعلية المستخدمة حاليًا في مشروع Supabase الحقيقي ظاهرة في اللوحة.
 - الموقع العام يقرأ المشاريع **المنشورة** فقط من قاعدة البيانات؛ المشروع المنشور يظهر تلقائيًا، وإذا لم تُضبط متغيرات Supabase يعمل الموقع ببياناته المضمّنة (18 مشروعًا) وتُظهر `/admin/` خطوات الإعداد.
 - النشر على GitHub Pages جاهز عبر `.github/workflows/deploy.yml`.
@@ -62,7 +64,7 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 | — | **Preloader** | Branded intro; skipped when the visitor prefers reduced motion. |
 | 00 | **Hero** | Exact headline and subtitle, real portrait with orbiting ring, magnetic CTAs, parallax glow. |
 | 01 | **Showreel** | Hover plays a lightweight preview clip; click opens the full reel in a custom fullscreen player. |
-| 02 | **Selected Reels** | Vertical 9:16 carousel (8 reels) with arrows, native swipe/scroll-snap and live counter. |
+| 02 | **Selected Reels** | Vertical 9:16 carousel of the published reels ordered by `reels_order` (currently 9), with arrows, native swipe/scroll-snap, live counter and full RTL support. |
 | 03 | **Motion Graphics** | Editorial mixed-size grid of 6 motion pieces. |
 | 04 | **Selected Work** | 7 filters across 6 categories, honest empty states, lazy hover previews. |
 | 05 | **About** | Portrait, exact supplied bio, focus tags. |
@@ -153,7 +155,11 @@ The public portfolio is a **single indexable page** (`https://omaromaryasser6-cy
 │  ├─ data/
 │  │  ├─ site.js            nav, contact links, SHOWREEL config, services
 │  │  └─ projects.js        18 real projects, categories, reels/motion selections
-│  ├─ context/PlayerContext.jsx   global single-player state (open/close modal)
+│  ├─ context/
+│  │  ├─ PlayerContext.jsx   global single-player state (open/close modal)
+│  │  ├─ ProjectsContext.jsx live projects from Supabase + fallback
+│  │  └─ UiContext.jsx       language (en/ar) + theme (warm/blue), persisted in localStorage (`oy-lang`, `oy-theme`)
+│  ├─ i18n/                 en.js · ar.js — every visible string + aria labels, keyed flat (dependency-free)
 │  ├─ lib/
 │  │  ├─ gsap.js            GSAP + ScrollTrigger registration
 │  │  ├─ smoothScroll.js    Lenis setup, scroll lock, hash scrolling
@@ -161,10 +167,13 @@ The public portfolio is a **single indexable page** (`https://omaromaryasser6-cy
 │  │  └─ format.js          small helpers
 │  ├─ hooks/                usePrefersReducedMotion, useMagnetic
 │  ├─ components/
-│  │  ├─ Navbar, Footer, Marquee, Preloader, CustomCursor, VideoModal
-│  │  └─ ui/  SplitHeading, Reveal, MagneticButton, SmartVideo, VideoCard, BrandIcons
+│  │  ├─ Navbar, Footer, Marquee, Preloader, VideoModal
+│  │  ├─ CustomCursor.jsx    dot + spring ring (text/play/button/link/drag modes), magnetic hover, click ring
+│  │  ├─ WaterRipple.jsx     canvas water-ripple trail (fine pointers only, pauses + clears when idle)
+│  │  ├─ RobotCompanion.jsx  layered-SVG AI guide robot: welcome, per-section bubbles, pointer tracking, click disassembly
+│  │  └─ ui/  SplitHeading (Arabic word-mode safe), Reveal, MagneticButton, SmartVideo, VideoCard, BrandIcons, UiToggles (EN/AR + theme)
 │  ├─ sections/             Hero, Showreel, Reels, Motion, Work, About, Services, Contact
-│  ├─ styles/               tokens, base, layout, sections, responsive, index
+│  ├─ styles/               tokens, base, layout, sections, responsive, index, blue-theme (generated), effects (cursor, ripple, robot, i18n/RTL, themes) — effects loaded last
 │  ├─ App.jsx · main.jsx · index.css
 ├─ 404.html                 branded not-found page (noindex, follow; built as a Vite entry)
 ├─ admin/index.html         /admin/ dashboard page (separate Vite entry)
@@ -172,14 +181,19 @@ The public portfolio is a **single indexable page** (`https://omaromaryasser6-cy
 │  ├─ lib/compress.js       adaptive in-browser compression (mediabunny + WebCodecs → H.264/AAC MP4; Auto + 500 KB…47 MB planner, content analysis, quality floor)
 │  ├─ lib/storage.js        Storage usage listing + headroom check (blocks uploads over VITE_STORAGE_LIMIT_MB)
 │  ├─ lib/upload.js         validation, XHR upload with progress + retry/cancel, poster capture
-│  └─ components/StoragePanel.jsx   Storage panel: usage meter, per-video sizes, preview, orphan cleanup
+│  └─ components/
+│     ├─ StoragePanel.jsx   Storage panel: usage meter, per-video sizes, preview, orphan cleanup
+│     └─ ReelsOrderPanel.jsx "Selected Reels order": draft reorder (drag/drop, ↑/↓, 01-based), Save Order / Reset Order, statuses, duplicate-save guard
 ├─ src/lib/                 supabase.js · projectMapper.js · media.js   live data layer
 ├─ supabase/
 │  ├─ schema.sql            tables, RLS policies, reorder RPC, storage buckets
 │  └─ seed.sql              the 18 bundled projects (generated)
-├─ .github/workflows/deploy.yml   build + deploy to GitHub Pages
+├─ .github/workflows/
+│  ├─ deploy.yml            build + deploy to GitHub Pages (untouched by the upgrade)
+│  └─ supabase-keep-alive.yml  daily read-only GET (cron + workflow_dispatch) to keep the free Supabase project active
 ├─ .env.example             VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (+ optional upload/storage limits)
 ├─ ADMIN_SETUP.ar.md        دليل لوحة التحكم وإعداد Supabase (بالعربية)
+├─ SUPABASE_KEEP_ALIVE_SETUP.md  إعداد واختبار Keep-Alive + سياسة الخمول الرسمية من Supabase (عربي/إنجليزي)
 ├─ index.html
 ├─ package.json · vite.config.js
 │
@@ -280,6 +294,41 @@ Requirements:
 
 ---
 
+## Premium upgrade (Dec 2026)
+
+A 13-part upgrade adding interaction, bilingual support, a second theme and a safer admin reels workflow. **No new libraries** were added (`package.json` unchanged) and **no database migrations** were needed.
+
+| Feature | What it does | How to use / notes |
+|---|---|---|
+| **Custom cursor** | Theme-coloured dot + springy outer ring with soft glow; grows/magnetises over buttons, links, headings, video cards and draggable rows; a ring + ripple plays on click. Modes: `text`, `play` (with translated “Play” label), `button`, `link`, `drag`. | Automatic on desktop mice (`pointer: fine`). The layer is `pointer-events: none` and never intercepts clicks. **Disabled on touch devices and with `prefers-reduced-motion`.** Logic: `src/components/CustomCursor.jsx`. |
+| **Water-ripple trail** | Lightweight `<canvas>` trailing rings in the active theme colour behind the pointer; the animation loop stops and the canvas clears when idle. | Automatic on fine pointers only, capped element count, hidden on touch/reduced-motion. Logic: `src/components/WaterRipple.jsx`. |
+| **AI Robot Companion** | Layered white/silver SVG robot in the bottom corner with blue glowing eyes. Scroll lean, idle breathing, random blink, eye + head tracking the pointer. Typed welcome bubble (EN/AR) on entry that auto-hides; after that one guide bubble per section (once per section) with Replay and Close buttons; clicking the robot triggers a cinematic disassembly → glowing inner mechanics → hold → spring reassembly. | Decorative guide — it does not claim real AI and never takes clicks from content (bubble is pointer-transparent, robot body is small). Smaller robot + touch tap on phones; static robot with working bubbles under reduced motion. Logic + SVG: `src/components/RobotCompanion.jsx`, styles in `src/styles/effects.css`. Built from hand-written SVG because no reference image was attached. |
+| **Arabic / English (full i18n)** | Every site string, robot bubble, `aria-label`, tooltip and alt text comes from `src/i18n/en.js` / `src/i18n/ar.js` via `UiContext`. Switching to العربية sets `<html lang="ar" dir="rtl">`, flips the layout, and Arabic headings are split by **words** (never letters) in `SplitHeading`. Artwork titles and the name “Omar Yasser” are kept as they are. | Toggle **EN / AR** in the navbar (next to the theme button). Choice persists in `localStorage` under `oy-lang`; a tiny inline script in `index.html` applies language/direction before first paint. The admin dashboard stays **English-only**. |
+| **Theme 1 / Theme 2 (Warm · Blue & Black)** | *Warm* is the original palette and the default — unchanged. *Blue & Black* swaps the CSS tokens/gradients/glow/borders (including cursor and robot glow) via `html[data-theme="blue"]` in `src/styles/blue-theme.css` (generated by the temp `gen-blue-theme.mjs` helper) plus tokens in `src/styles/effects.css`. | Toggle **sun / moon** in the navbar. Persists in `localStorage` under `oy-theme`, applied pre-paint by the inline script (no flash). Smooth colour transitions; reduced-motion users get instant switching. |
+| **Selected Reels order panel** (admin) | New panel under Storage in `/admin/`: lists **all** reels with `01..0N` positions, thumbnails, title and duration; drag & drop (reordered on drop from the pointer position) or ↑/↓ arrows; local draft with **Save Order** / **Reset Order**; statuses `clean` / `dirty` / `saving` / `saved` / `error`; buttons and rows locked while saving and duplicate clicks ignored; failed saves keep the draft. | Reuses the existing `projects.reels_order` column and `reorder_projects(ids, 'reels')` RPC — **no new column, function or table**. The older auto-saving quick list (Reels carousel order mode) remains untouched. Admin UI text is English. Code: `src/admin/components/ReelsOrderPanel.jsx` (mounted in `Dashboard.jsx`). |
+| **Supabase Keep-Alive** | Separate workflow `.github/workflows/supabase-keep-alive.yml`: daily cron `17 6 * * *` + manual `workflow_dispatch`, tiny read-only `GET /rest/v1/projects?select=id&published=eq.true&limit=1`, 5-minute job timeout, retries, validates HTTP 200 + JSON array, refuses keys matching `*service_role*` / `sb_secret_*`, never prints the key. | Add repository **Actions variables** `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon / publishable key only; `VITE_*` names are accepted as fallback). Full setup, verification and the honest Supabase inactivity-policy summary are in [`SUPABASE_KEEP_ALIVE_SETUP.md`](./SUPABASE_KEEP_ALIVE_SETUP.md). |
+| **Performance & accessibility** | No heavy dependencies; GPU transforms; `requestAnimationFrame` loops that stop when idle (ripple, pointer tracking); `IntersectionObserver` for section guides; mouse effects not even mounted on coarse pointers; full `prefers-reduced-motion` fallback; video loading path (`preload="none"`, lazy posters) unchanged. | Tested on desktop 1440×900, tablet 820×1180 and mobile 390×844 touch contexts. |
+
+**Not changed:** `.github/workflows/deploy.yml`, `public/` assets, `supabase/schema.sql` / `seed.sql`, existing data or RPCs. `package.json` dependencies are the same as before.
+
+**Files added:** `src/components/RobotCompanion.jsx`, `src/components/WaterRipple.jsx`, `src/components/ui/UiToggles.jsx`, `src/context/UiContext.jsx`, `src/i18n/en.js`, `src/i18n/ar.js`, `src/styles/effects.css`, `src/styles/blue-theme.css`, `src/admin/components/ReelsOrderPanel.jsx`, `.github/workflows/supabase-keep-alive.yml`, `SUPABASE_KEEP_ALIVE_SETUP.md`.
+**Files modified:** `index.html`, `src/App.jsx`, `src/components/CustomCursor.jsx`, `Navbar.jsx`, `Footer.jsx`, `Marquee.jsx`, `Preloader.jsx`, `VideoModal.jsx`, `ui/SmartVideo.jsx`, `ui/VideoCard.jsx`, `ui/SplitHeading.jsx`, `src/data/site.js`, all 8 `src/sections/*.jsx`, `src/styles/index.css`, `src/admin/components/Dashboard.jsx`, `src/admin/admin.css`, `ADMIN_SETUP.ar.md`, `README.md`.
+
+### Premium upgrade verification (local production build + real Supabase)
+
+| Suite | Result | Covers |
+|---|---|---|
+| `qa-upgrade.mjs` (Playwright, `dist/` on `vite preview` at the real sub-path) | **59/59** | Desktop 1440×900 warm/EN: robot mount, welcome typing, HOME + other section guides (once, no repeat), replay, close, pointer eye/head tracking, blink, disassembly/reassembly; cursor modes text/play/button/link/drag + translated play label; ripple paints and clears when idle; click ring; overlay `pointer-events`; no console/page errors. Arabic: `lang=ar`, `dir=rtl`, `oy-lang` persisted across reload, translated nav/hero/guides, word-only heading split, no horizontal overflow. Blue & Black: tokens applied, `oy-theme` persisted, pre-paint script, cursor/robot aura colours, toggle back to warm. Tablet 820×1180 layout; mobile 390×844 touch (no cursor/ripple, smaller robot, tap close/replay, no overflow); `prefers-reduced-motion` (no preloader, no cursor, no ripple, static robot). |
+| `seo-qa.mjs` (local preview, real Supabase data) | **27/27** | Same baseline as before the upgrade: 19 work / 9 reels / 6 motion / 34 cards, videos 35, 0 video requests on load, lazy posters, modal, 404, admin login screen, no console errors. |
+| `npm.cmd run seo:check` | **36/36** | Built `dist/` metadata, JSON-LD, sitemap, robots, 404, admin noindex, local links. |
+| `pure-tests.mjs` (compression planner etc.) | **72/72** | Existing pure-logic suite still green after the upgrade. |
+| `reels-order-e2e.mjs` (real hosted Supabase, production `/admin/`) | **32/32** | Login; panel lists 9 reels in DB order with `01..09` + loaded thumbnails; clean state; real pointer drag #1→#4; dirty state; DB untouched before Save; ↑/↓ undo; Save with delayed RPC shows `saving`, disables Save, sets `aria-busy`, locks rows, ignores duplicate clicks (exactly **1** RPC, mode `reels`); `saved`; DB order matches and is contiguous `1..9`; only `reels_order` (+ auto `updated_at` on the 9 reels) changed; admin reload persists; fresh public visitor sees the same order in the carousel (9 reels); Reset discards draft without DB write; aborted RPC → error alert, draft kept, Save re-enabled, DB untouched; original order restored via the RPC; every row/column back to baseline (except refreshed `updated_at`); 0 JS errors. |
+| Keep-alive workflow | valid | PyYAML parse: triggers `schedule` (`17 6 * * *`) + `workflow_dispatch`, single job, `timeout-minutes: 5`, 2 bash steps, read-only GET, key guard. Live `curl` equivalent with the publishable key → **HTTP 200** `[{"id":"before-after-plants"}]`; wrong key → **401** (fails clearly). No `service_role` anywhere. |
+
+> **Deployment status:** these upgrade changes were verified on the local production build and against the real Supabase project, but were **not pushed** to GitHub Pages in this session because no valid GitHub token was available. The live site still serves the previous commit until the changes are committed and pushed to `main` (the existing `deploy.yml` then builds and deploys automatically).
+
+---
+
 ## Verification
 
 The site was validated against a headless-Chrome Playwright audit (desktop 1440×900, mobile 390×844 touch, reduced-motion context) — **69/69 checks passed**, including:
@@ -367,6 +416,7 @@ The **production build** (`dist/`, served with `npm.cmd run preview`) was checke
 
 ## Notes
 
+- **Premium upgrade data state (30 Dec 2026):** real Supabase project still holds **19 published projects** (19 work / 9 reels / 6 motion, 0 drafts); `reels_order` is `1..9` in the original order. The reels E2E test temporarily changed and then restored the order through `reorder_projects`, which refreshed `updated_at` on the 9 reel rows (no other column or row changed). **No new rows, columns, functions or buckets were created.**
 - **Portfolio data state (28 Dec 2026):** the live site reads **18 published projects** from Supabase (18 work / 8 reels / 6 motion = 32 cards) and the `project-videos` bucket is empty. Earlier verification runs in this file that mention 19 rows, the «مزاكره» project or 44.7 MB in Storage describe the state at that time; the row and stored clip were removed later outside the SEO work, and no portfolio data was modified during the SEO/GSC work.
 - `window.__lenis` is exposed **only in dev mode** (`import.meta.env.DEV`) to make scrolling easy to drive from DevTools or tests; it is removed on destroy and absent from production builds.
 - `reference.mp4` in the root is an older portfolio reference and is not referenced anywhere in the app.

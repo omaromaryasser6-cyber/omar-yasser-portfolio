@@ -5,12 +5,14 @@ import Reveal from '../components/ui/Reveal';
 import VideoCard from '../components/ui/VideoCard';
 import { usePlayer } from '../context/PlayerContext';
 import { useProjects } from '../context/ProjectsContext';
+import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap } from '../lib/gsap';
 
 export default function Reels() {
   const { openVideo } = usePlayer();
   const { reels: selectedReels } = useProjects();
+  const { t, lang } = useUi();
   const scrollerRef = useRef(null);
   const [progress, setProgress] = useState(0);
   const [atStart, setAtStart] = useState(true);
@@ -23,18 +25,21 @@ export default function Reels() {
     const el = scrollerRef.current;
     if (!el) return;
     const max = el.scrollWidth - el.clientWidth;
-    setProgress(max > 0 ? Math.min(1, Math.max(0, el.scrollLeft / max)) : 0);
-    setAtStart(el.scrollLeft <= 4);
-    setAtEnd(el.scrollLeft >= max - 4);
+    // In RTL the browser reports scrollLeft as a negative offset from the inline start.
+    const rtl = window.getComputedStyle(el).direction === 'rtl';
+    const offset = rtl ? Math.abs(el.scrollLeft) : el.scrollLeft;
+    setProgress(max > 0 ? Math.min(1, Math.max(0, offset / max)) : 0);
+    setAtStart(offset <= 4);
+    setAtEnd(offset >= max - 4);
 
     const first = el.querySelector('.reel-slide');
     if (first) {
       const styles = window.getComputedStyle(el);
       const gap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
       const step = first.getBoundingClientRect().width + gap;
-      if (step > 0) setCurrentIndex(Math.round(el.scrollLeft / step));
+      if (step > 0) setCurrentIndex(Math.min(Math.max(0, count - 1), Math.round(offset / step)));
     }
-  }, []);
+  }, [count]);
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -46,6 +51,12 @@ export default function Reels() {
       window.removeEventListener('resize', update);
     };
   }, [update]);
+
+  // Recompute the counter/arrow states if the admin reorders reels while the page is open.
+  useEffect(() => {
+    const raf = window.requestAnimationFrame(update);
+    return () => window.cancelAnimationFrame(raf);
+  }, [selectedReels, update]);
 
   // Staggered entrance for the reel cards.
   useLayoutEffect(() => {
@@ -78,18 +89,20 @@ export default function Reels() {
       const styles = window.getComputedStyle(el);
       const gap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 24;
       const step = first.getBoundingClientRect().width + gap;
-      el.scrollBy({ left: direction * step, behavior: reduced ? 'auto' : 'smooth' });
+      const rtl = styles.direction === 'rtl';
+      el.scrollBy({ left: (rtl ? -direction : direction) * step, behavior: reduced ? 'auto' : 'smooth' });
     },
     [reduced],
   );
 
   const handleKeyDown = (event) => {
+    const rtl = window.getComputedStyle(event.currentTarget).direction === 'rtl';
     if (event.key === 'ArrowRight') {
       event.preventDefault();
-      scrollByCard(1);
+      scrollByCard(rtl ? -1 : 1);
     } else if (event.key === 'ArrowLeft') {
       event.preventDefault();
-      scrollByCard(-1);
+      scrollByCard(rtl ? 1 : -1);
     }
   };
 
@@ -99,13 +112,14 @@ export default function Reels() {
         <div className="section-head reels__head">
           <div className="section-head__left">
             <Reveal as="p" className="section-label">
-              <span>02</span> Selected Reels
+              <span>02</span> {t('reels.label')}
             </Reveal>
             <SplitHeading
+              key={`reels-title-${lang}`}
               as="h2"
               id="reels-title"
               className="section-title"
-              parts={[{ text: 'VERTICAL ' }, { text: 'stories.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('reels.titleA') }, { text: t('reels.titleB'), className: 'serif gradient-text' }]}
               mode="words"
               stagger={0.075}
             />
@@ -113,7 +127,7 @@ export default function Reels() {
 
           <div className="section-head__right">
             <Reveal as="p" className="section-copy">
-              Short-form edits built for the scroll — hooks, pacing, captions and motion working together in 9:16.
+              {t('reels.copy')}
             </Reveal>
 
             <Reveal className="reels__controls" delay={0.1}>
@@ -126,7 +140,7 @@ export default function Reels() {
                 className="reels__arrow"
                 onClick={() => scrollByCard(-1)}
                 disabled={atStart}
-                aria-label="Previous reels"
+                aria-label={t('reels.prev')}
                 data-cursor="hover"
               >
                 <ArrowLeft size={20} />
@@ -136,7 +150,7 @@ export default function Reels() {
                 className="reels__arrow"
                 onClick={() => scrollByCard(1)}
                 disabled={atEnd}
-                aria-label="Next reels"
+                aria-label={t('reels.next')}
                 data-cursor="hover"
               >
                 <ArrowRight size={20} />
@@ -153,7 +167,7 @@ export default function Reels() {
         onKeyDown={handleKeyDown}
         tabIndex={0}
         role="region"
-        aria-label="Selected vertical reels carousel. Use left and right arrow keys to navigate."
+        aria-label={t('reels.region')}
       >
         {selectedReels.map((project, index) => (
           <div className="reel-slide" key={project.id}>
@@ -168,7 +182,7 @@ export default function Reels() {
             <span style={{ transform: `scaleX(${Math.max(0.08, progress)})` }} />
           </div>
           <p className="reels__hint">
-            Hover to preview <i aria-hidden="true" /> Tap to open the player
+            {t('reels.hintA')} <i aria-hidden="true" /> {t('reels.hintB')}
           </p>
         </div>
       </div>

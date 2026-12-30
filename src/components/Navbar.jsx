@@ -1,16 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Phone } from 'lucide-react';
 import { NAV_LINKS, CONTACT } from '../data/site';
+import { useUi } from '../context/UiContext';
 import { gsap } from '../lib/gsap';
 import { scrollToHash, setScrollLock } from '../lib/smoothScroll';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import MagneticButton from './ui/MagneticButton';
+import { LanguageToggle, ThemeToggle } from './ui/UiToggles';
 import { WhatsAppIcon, SOCIAL_ICONS } from './ui/BrandIcons';
 
 export default function Navbar({ introDone }) {
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState('#home');
   const [menuOpen, setMenuOpen] = useState(false);
+  const { t } = useUi();
   const reduced = usePrefersReducedMotion();
   const navRef = useRef(null);
   const progressRef = useRef(null);
@@ -109,18 +112,18 @@ export default function Navbar({ introDone }) {
               href="#home"
               className="nav__logo"
               onClick={(event) => handleNavClick(event, '#home')}
-              aria-label="Omar Yasser — back to top"
+              aria-label={t('nav.backTop')}
             >
               <span className="nav__logo-mark">
                 OY<span>.</span>
               </span>
               <span className="nav__logo-text">
                 <strong>OMAR YASSER</strong>
-                <small>Video Editor &amp; Motion Designer</small>
+                <small>{t('nav.brandRole')}</small>
               </span>
             </a>
 
-            <nav className="nav__links" aria-label="Primary">
+            <nav className="nav__links" aria-label={t('nav.primary')}>
               {NAV_LINKS.map((link) => (
                 <a
                   key={link.href}
@@ -129,12 +132,17 @@ export default function Navbar({ introDone }) {
                   onClick={(event) => handleNavClick(event, link.href)}
                   aria-current={active === link.href ? 'true' : undefined}
                 >
-                  {link.label}
+                  {t(link.labelKey)}
                 </a>
               ))}
             </nav>
 
             <div className="nav__actions">
+              <div className="nav__tools" role="group" aria-label={`${t('ui.lang')} / ${t('ui.theme')}`}>
+                <LanguageToggle />
+                <ThemeToggle />
+              </div>
+
               <MagneticButton
                 href="#contact"
                 variant="primary"
@@ -142,14 +150,14 @@ export default function Navbar({ introDone }) {
                 icon={<ArrowUpRight size={14} />}
                 strength={0.14}
               >
-                Let&apos;s Talk
+                {t('nav.cta')}
               </MagneticButton>
 
               <button
                 type="button"
                 className={`nav__burger ${menuOpen ? 'is-open' : ''}`}
                 onClick={() => setMenuOpen((value) => !value)}
-                aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+                aria-label={menuOpen ? t('nav.closeMenu') : t('nav.openMenu')}
                 aria-expanded={menuOpen}
                 aria-controls="mobile-menu"
                 data-cursor="hover"
@@ -167,7 +175,7 @@ export default function Navbar({ introDone }) {
 
       <div id="mobile-menu" className={`mobile-menu ${menuOpen ? 'is-open' : ''}`} aria-hidden={!menuOpen}>
         <div className="mobile-menu__glow" aria-hidden="true" />
-        <nav className="mobile-menu__nav" aria-label="Mobile">
+        <nav className="mobile-menu__nav" aria-label={t('nav.mobile')}>
           {NAV_LINKS.map((link, index) => (
             <a
               key={link.href}
@@ -178,7 +186,7 @@ export default function Navbar({ introDone }) {
               tabIndex={menuOpen ? 0 : -1}
             >
               <span className="mobile-menu__num">{String(index + 1).padStart(2, '0')}</span>
-              <span className="mobile-menu__label">{link.label}</span>
+              <span className="mobile-menu__label">{t(link.labelKey)}</span>
               <ArrowUpRight size={22} aria-hidden="true" />
             </a>
           ))}

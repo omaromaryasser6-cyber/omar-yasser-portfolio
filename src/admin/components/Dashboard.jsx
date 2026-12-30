@@ -25,6 +25,7 @@ import { deleteProjectRow, listAllProjects, removeStorageObjects, reorderProject
 import { BUCKET_THUMBNAILS, BUCKET_VIDEOS, formatBytes } from '../lib/upload';
 import ProjectEditor from './ProjectEditor';
 import StoragePanel from './StoragePanel';
+import ReelsOrderPanel from './ReelsOrderPanel';
 import ConfirmDialog from './ConfirmDialog';
 import Toasts from './Toasts';
 
@@ -240,6 +241,16 @@ export default function Dashboard({ user, onSignOut }) {
     if (before === ids.join('|')) return; // dropped in the same place
     persistOrder(ids, orderMode, snapshot);
   };
+
+  /* --------------------- dedicated reels order panel ---------------- */
+  // Called after the Selected Reels panel saves a new order through reorder_projects(ids, 'reels').
+  // It mirrors the persisted reels_order values locally so every list in the dashboard updates at once.
+  const handleReelsOrderSaved = useCallback((ids) => {
+    const rank = new Map(ids.map((id, index) => [id, index + 1]));
+    const next = itemsRef.current.map((item) => (rank.has(item.id) ? { ...item, reels_order: rank.get(item.id) } : item));
+    itemsRef.current = next;
+    setItems(next);
+  }, []);
 
   /* --------------------------- quick actions ------------------------ */
   const patchItem = useCallback(
@@ -461,6 +472,13 @@ export default function Dashboard({ user, onSignOut }) {
           pushToast={pushToast}
         />
 
+        <ReelsOrderPanel
+          items={items}
+          loading={loading}
+          onSaved={handleReelsOrderSaved}
+          pushToast={pushToast}
+        />
+
         {loadError && (
           <div className="adm-alert adm-alert--error adm-alert--row" role="alert">
             <AlertTriangle size={16} aria-hidden="true" />
@@ -540,8 +558,9 @@ export default function Dashboard({ user, onSignOut }) {
 
           {orderMode === 'reels' && (
             <p className="adm-hint adm-hint--pad">
-              Showing the {stats.reels} {stats.reels === 1 ? 'project' : 'projects'} placed in the Selected Reels carousel. Drag
-              or use the arrows to change their carousel order.
+              Quick list: these are the {stats.reels} {stats.reels === 1 ? 'project' : 'projects'} placed in the Selected Reels
+              carousel. Drag or use the arrows here to reorder — this list saves changes automatically. For staged changes with
+              Save / Reset, use the Selected Reels order panel above.
             </p>
           )}
           {isFiltered && !loading && visible.length > 1 && (

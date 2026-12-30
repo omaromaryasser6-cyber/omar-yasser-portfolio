@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { gsap } from '../lib/gsap';
+import { useUi } from '../context/UiContext';
 
 const BRAND = 'OMAR YASSER';
 
 /** Cinematic loading curtain shown once per visit. Skipped for reduced-motion users. */
 export default function Preloader({ onComplete }) {
+  const { t } = useUi();
   const rootRef = useRef(null);
   const counterRef = useRef(null);
   const onCompleteRef = useRef(onComplete);
@@ -62,12 +64,12 @@ export default function Preloader({ onComplete }) {
   }, []);
 
   return (
-    <div ref={rootRef} className="preloader" role="status" aria-label="Loading Omar Yasser portfolio">
+    <div ref={rootRef} className="preloader" role="status" aria-label={t('preloader.aria')}>
       <div className="preloader__glow" aria-hidden="true" />
       <div className="preloader__inner">
         <p className="preloader__meta">
-          <span>Portfolio</span>
-          <span>Vol. 01</span>
+          <span>{t('preloader.portfolio')}</span>
+          <span>{t('preloader.vol')}</span>
         </p>
 
         <div className="preloader__word" aria-hidden="true">
@@ -85,7 +87,7 @@ export default function Preloader({ onComplete }) {
         <div className="preloader__foot">
           <span className="preloader__status">
             <i />
-            Loading the frame
+            {t('preloader.status')}
           </span>
           <span className="preloader__counter" ref={counterRef}>
             000

@@ -1,0 +1,114 @@
+name: Supabase Keep-Alive
+
+# Lightweight daily read-only ping so the free Supabase project keeps seeing
+# real database activity. It never writes data and never uses the service-role key.
+# This workflow is completely separate from deploy.yml and does not affect deployment.
+
+on:
+  schedule:
+    # Every day at 06:17 UTC (GitHub may start scheduled runs a few minutes late under load).
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-keep-alive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    name: Ping Supabase (read-only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    env:
+      # Accepts either the dedicated names (recommended) or the names already used by deploy.yml.
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL || vars.SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+
+    steps:
+      - name: Validate configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL}" ]; then
+            echo "::error title=Missing Supabase URL::Set the repository secret or variable SUPABASE_URL (or the existing VITE_SUPABASE_URL variable)."
+            exit 1
+          fi
+          if [ -z "${SUPABASE_ANON_KEY}" ]; then
+            echo "::error title=Missing Supabase anon key::Set the repository secret SUPABASE_ANON_KEY (or the existing VITE_SUPABASE_ANON_KEY secret/variable). Never use the service_role key here."
+            exit 1
+          fi
+          case "${SUPABASE_URL}" in
+            https://*.supabase.co*) echo "Supabase URL format: OK" ;;
+            *) echo "::warning title=Unexpected Supabase URL::The URL does not look like https://<project-ref>.supabase.co - continuing anyway." ;;
+          esac
+          case "${SUPABASE_ANON_KEY}" in
+            *service_role*|sb_secret_*) echo "::error title=Refusing to run::The configured key looks like a service_role / secret key. This workflow only accepts an anon/publishable key."; exit 1 ;;
+          esac
+          echo "Supabase anon key: present (value hidden)"
+
+      - name: Send lightweight read-only request
+        id: ping
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="${SUPABASE_URL%/}"
+          # Existing public table, RLS policy allows anon to read published rows only.
+          # select=id&limit=1 keeps the response tiny (one column, at most one row).
+          ENDPOINT="${BASE_URL}/rest/v1/projects?select=id&published=eq.true&limit=1"
+
+          BODY_FILE="$(mktemp)"
+          HTTP_CODE="$(curl -sS --max-time 25 --retry 2 --retry-delay 5 --retry-all-errors \
+            -o "${BODY_FILE}" -w '%{http_code}' \
+            -H "apikey: ${SUPABASE_ANON_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_ANON_KEY}" \
+            -H "Accept: application/json" \
+            -X GET "${ENDPOINT}")" || CURL_EXIT=$?
+
+          echo "http_code=${HTTP_CODE}" >> "${GITHUB_OUTPUT}"
+          echo "curl_exit=${CURL_EXIT:-0}" >> "${GITHUB_OUTPUT}"
+
+          {
+            echo "### Supabase Keep-Alive"
+            echo ""
+            echo "- Request: \`GET /rest/v1/projects?select=id&published=eq.true&limit=1\`"
+            echo "- HTTP status: \`${HTTP_CODE}\`"
+            echo "- Time (UTC): $(date -u '+%Y-%m-%d %H:%M:%S')"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          if [ "${CURL_EXIT:-0}" -ne 0 ] || [ "${HTTP_CODE}" = "000" ]; then
+            echo "::error title=Supabase unreachable::curl could not complete the request (exit ${CURL_EXIT:-0}). The project may be paused, the URL may be wrong, or the network is unavailable."
+            echo "curl_exit=${CURL_EXIT:-0}"
+            exit 1
+          fi
+
+          if [ "${HTTP_CODE}" != "200" ]; then
+            echo "::error title=Supabase returned HTTP ${HTTP_CODE}::The keep-alive request failed. Check the URL and anon key and whether the project is paused."
+            echo "Response body (truncated to 300 characters):"
+            head -c 300 "${BODY_FILE}" | tr -d '\r'
+            echo ""
+            {
+              echo "- Result: **FAILED** (HTTP ${HTTP_CODE})"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 1
+          fi
+
+          # A healthy response is a JSON array (possibly empty if no rows are published).
+          if ! head -c 1 "${BODY_FILE}" | grep -q '^\['; then
+            echo "::error title=Unexpected response::HTTP 200 but the body is not a JSON array."
+            head -c 300 "${BODY_FILE}" | tr -d '\r'
+            echo ""
+            exit 1
+          fi
+
+          BYTES="$(wc -c < "${BODY_FILE}" | tr -d ' ')"
+          echo "HTTP 200 OK — database responded. Response size: ${BYTES} bytes."
+          echo "Request: GET /rest/v1/projects?select=id&published=eq.true&limit=1"
+          echo "No keys or response contents were printed."
+          {
+            echo "- Result: **OK**"
+            echo "- Response size: ${BYTES} bytes"
+          } >> "${GITHUB_STEP_SUMMARY}"

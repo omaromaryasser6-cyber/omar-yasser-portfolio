@@ -1,9 +1,11 @@
 import { ArrowUp } from 'lucide-react';
 import { NAV_LINKS, CONTACT } from '../data/site';
+import { useUi } from '../context/UiContext';
 import { scrollToHash } from '../lib/smoothScroll';
 import { SOCIAL_ICONS } from './ui/BrandIcons';
 
 export default function Footer() {
+  const { t } = useUi();
   const handleClick = (event, href) => {
     event.preventDefault();
     scrollToHash(href);
@@ -19,14 +21,14 @@ export default function Footer() {
           <p>
             Omar Yasser
             <br />
-            Video Editor &amp; Motion Graphics Designer
+            {t('footer.role')}
           </p>
         </div>
 
-        <nav className="footer__nav" aria-label="Footer">
+        <nav className="footer__nav" aria-label={t('footer.navAria')}>
           {NAV_LINKS.map((link) => (
             <a key={link.href} href={link.href} onClick={(event) => handleClick(event, link.href)}>
-              {link.label}
+              {t(link.labelKey)}
             </a>
           ))}
         </nav>
@@ -53,17 +55,17 @@ export default function Footer() {
             type="button"
             className="footer__top"
             onClick={() => scrollToHash('#home')}
-            aria-label="Back to top"
+            aria-label={t('footer.backTop')}
             data-cursor="hover"
           >
-            Back to top <ArrowUp size={15} />
+            {t('footer.backTop')} <ArrowUp size={15} />
           </button>
         </div>
       </div>
 
       <div className="container footer__bottom">
-        <span>© {new Date().getFullYear()} Omar Yasser. All rights reserved.</span>
-        <span>Every frame has a reason.</span>
+        <span>© {new Date().getFullYear()} {t('footer.rights')}</span>
+        <span>{t('footer.tagline')}</span>
       </div>
     </footer>
   );

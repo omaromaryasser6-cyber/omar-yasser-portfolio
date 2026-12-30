@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pauseOtherVideos, registerVideo, unregisterVideo } from '../../lib/videoManager';
 import { resolveMediaUrl } from '../../lib/media';
+import { useUi } from '../../context/UiContext';
 
 /**
  * Performance-first hover preview.
@@ -11,6 +12,7 @@ import { resolveMediaUrl } from '../../lib/media';
  * - Touch devices never auto-load previews; tapping opens the full player.
  */
 export default function SmartVideo({ src, poster, className = '', showBadge = true, onPlayingChange, active }) {
+  const { t } = useUi();
   const wrapRef = useRef(null);
   const videoRef = useRef(null);
   const inViewRef = useRef(false);
@@ -136,7 +138,12 @@ export default function SmartVideo({ src, poster, className = '', showBadge = tr
     if (event.pointerType === 'mouse') stopPreview();
   };
 
-  const badgeText = status === 'playing' ? 'Preview' : status === 'loading' ? 'Loading' : 'Hover to preview';
+  const badgeText =
+    status === 'playing'
+      ? t('common.previewBadge')
+      : status === 'loading'
+        ? t('common.loading')
+        : t('common.preview');
 
   return (
     <div

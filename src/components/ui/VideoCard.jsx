@@ -1,6 +1,7 @@
 import { ArrowUpRight, Play, Star } from 'lucide-react';
 import SmartVideo from './SmartVideo';
 import { padIndex } from '../../lib/format';
+import { useUi } from '../../context/UiContext';
 
 /**
  * Reusable video card for Selected Reels, Motion Graphics and Selected Work.
@@ -8,6 +9,11 @@ import { padIndex } from '../../lib/format';
  */
 export default function VideoCard({ project, index = 0, variant = 'work', onOpen, className = '' }) {
   const isReel = variant === 'reel';
+  const { t } = useUi();
+  const categoryLabel =
+    project.category && t(`cat.${project.category}`) !== `cat.${project.category}`
+      ? t(`cat.${project.category}`)
+      : project.categoryLabel;
 
   return (
     <article className={`vcard vcard--${variant} vcard--${project.orientation} ${className}`}>
@@ -15,9 +21,9 @@ export default function VideoCard({ project, index = 0, variant = 'work', onOpen
         type="button"
         className="vcard__media"
         onClick={() => onOpen(project)}
-        aria-label={`Play ${project.title}`}
+        aria-label={`${t('common.play')} ${project.title}`}
         data-cursor="play"
-        data-cursor-label="Play"
+        data-cursor-label={t('common.play')}
       >
         <SmartVideo src={project.video} poster={project.poster} />
         <span className="vcard__shade" aria-hidden="true" />
@@ -27,7 +33,7 @@ export default function VideoCard({ project, index = 0, variant = 'work', onOpen
             {project.featured && (
               <span className="vcard__featured">
                 <Star size={9} fill="currentColor" strokeWidth={0} />
-                Featured
+                {t('common.featured')}
               </span>
             )}
           </span>
@@ -37,13 +43,13 @@ export default function VideoCard({ project, index = 0, variant = 'work', onOpen
           <Play size={isReel ? 22 : 24} fill="currentColor" strokeWidth={0} />
         </span>
         <span className="vcard__view" aria-hidden="true">
-          Watch <ArrowUpRight size={15} />
+          {t('common.watch')} <ArrowUpRight size={15} />
         </span>
       </button>
 
       <div className="vcard__body">
         <div className="vcard__meta">
-          <span>{project.categoryLabel}</span>
+          <span>{categoryLabel}</span>
           <span>{project.aspectRatio.replace(' / ', ' : ')}</span>
         </div>
         <h3 className="vcard__title">{project.title}</h3>

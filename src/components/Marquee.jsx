@@ -1,4 +1,5 @@
 import { MARQUEE_ITEMS } from '../data/site';
+import { useUi } from '../context/UiContext';
 
 function Star() {
   return (
@@ -13,11 +14,12 @@ function Star() {
 
 /** Infinite editorial ticker between the showreel and the reels carousel. */
 export default function Marquee() {
+  const { t } = useUi();
   const group = (
     <div className="marquee__group" aria-hidden="true">
       {MARQUEE_ITEMS.map((item) => (
-        <span className="marquee__item" key={item}>
-          {item}
+        <span className="marquee__item" key={item.key}>
+          {t(item.key)}
           <Star />
         </span>
       ))}
@@ -25,7 +27,7 @@ export default function Marquee() {
   );
 
   return (
-    <div className="marquee" aria-label="Storytelling, video editing, motion design, color grading, sound design, reels and shorts">
+    <div className="marquee" aria-label={t('marquee.aria')}>
       <div className="marquee__track">
         {group}
         {group}

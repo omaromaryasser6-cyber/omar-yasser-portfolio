@@ -7,9 +7,11 @@ import { pauseAllVideos, pauseOtherVideos, registerVideo, unregisterVideo } from
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { formatTime } from '../lib/format';
 import { resolveMediaUrl } from '../lib/media';
+import { useUi } from '../context/UiContext';
 
 export default function VideoModal() {
   const { active, closeVideo } = usePlayer();
+  const { t } = useUi();
   const [item, setItem] = useState(null);
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState(false);
@@ -269,7 +271,7 @@ export default function VideoModal() {
       className={`modal ${open ? 'is-open' : ''} modal--${item.orientation}`}
       role="dialog"
       aria-modal="true"
-      aria-label={`${item.title} video player`}
+      aria-label={`${item.title} ${t('modal.playerAria')}`}
       onPointerDown={handleBackdropPointerDown}
     >
       <div ref={backdropRef} className="modal__backdrop" aria-hidden="true" />
@@ -280,7 +282,7 @@ export default function VideoModal() {
           type="button"
           className="modal__close"
           onClick={closeVideo}
-          aria-label="Close video player"
+          aria-label={t('modal.close')}
           data-cursor="hover"
         >
           <X size={20} />
@@ -318,7 +320,7 @@ export default function VideoModal() {
               type="button"
               className="modal__ctrl modal__ctrl--play"
               onClick={togglePlay}
-              aria-label={playing ? 'Pause video' : 'Play video'}
+              aria-label={playing ? t('modal.pause') : t('modal.play')}
               data-cursor="hover"
             >
               {playing ? <Pause size={18} fill="currentColor" /> : <Play size={18} fill="currentColor" />}
@@ -336,7 +338,7 @@ export default function VideoModal() {
               step="0.01"
               value={Math.min(currentTime, duration || 0)}
               onChange={handleSeek}
-              aria-label="Seek video"
+              aria-label={t('modal.seek')}
               style={{ '--progress': `${progress}%` }}
             />
 
@@ -348,7 +350,7 @@ export default function VideoModal() {
               type="button"
               className="modal__ctrl"
               onClick={toggleMute}
-              aria-label={muted ? 'Unmute video' : 'Mute video'}
+              aria-label={muted ? t('modal.unmute') : t('modal.mute')}
               data-cursor="hover"
             >
               {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
@@ -359,7 +361,7 @@ export default function VideoModal() {
                 type="button"
                 className="modal__ctrl"
                 onClick={toggleFullscreen}
-                aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+                aria-label={isFullscreen ? t('modal.exitFullscreen') : t('modal.fullscreen')}
                 data-cursor="hover"
               >
                 {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
@@ -369,7 +371,9 @@ export default function VideoModal() {
         </div>
 
         <aside className="modal__info">
-          <span className="modal__eyebrow">{item.categoryLabel}</span>
+          <span className="modal__eyebrow">
+            {item.category && t(`cat.${item.category}`) !== `cat.${item.category}` ? t(`cat.${item.category}`) : item.categoryLabel}
+          </span>
           <h2 className="modal__title">{item.title}</h2>
           <p className="modal__desc">{item.description}</p>
 
@@ -381,13 +385,13 @@ export default function VideoModal() {
 
           {item.isPlaceholder && (
             <p className="modal__note">
-              <strong>Placeholder reel.</strong> The official showreel has not been supplied yet. Replace{' '}
-              <code>public/assets/videos/showreel.mp4</code> to publish it here.
+              <strong>{t('modal.placeholderStrong')}</strong> {t('modal.placeholderBody')}
             </p>
           )}
 
           <p className="modal__hint">
-            <span>Space</span> play / pause <span>← →</span> seek <span>M</span> mute <span>Esc</span> close
+            <span>{t('modal.hintSpace')}</span> {t('modal.hintPlay')} <span>← →</span> {t('modal.hintArrows')}{' '}
+            <span>{t('modal.hintM')}</span> {t('modal.mute')} <span>Esc</span> {t('modal.hintEsc')}
           </p>
         </aside>
       </div>

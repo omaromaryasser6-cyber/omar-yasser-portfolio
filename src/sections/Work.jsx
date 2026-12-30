@@ -4,15 +4,17 @@ import SplitHeading from '../components/ui/SplitHeading';
 import Reveal from '../components/ui/Reveal';
 import VideoCard from '../components/ui/VideoCard';
 import MagneticButton from '../components/ui/MagneticButton';
-import { CATEGORIES, CATEGORY_LABELS } from '../data/projects';
+import { CATEGORIES } from '../data/projects';
 import { usePlayer } from '../context/PlayerContext';
 import { useProjects } from '../context/ProjectsContext';
+import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap, ScrollTrigger } from '../lib/gsap';
 
 export default function Work() {
   const { openVideo } = usePlayer();
   const { projects, getCategoryCount } = useProjects();
+  const { t, lang } = useUi();
   const [filter, setFilter] = useState('all');
   const gridRef = useRef(null);
   const interactedRef = useRef(false);
@@ -35,9 +37,7 @@ export default function Work() {
 
     if (!cards.length) {
       const empty = grid.querySelector('.work__empty');
-      if (empty) {
-        gsap.fromTo(empty, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' });
-      }
+      if (empty) gsap.fromTo(empty, { opacity: 0, y: 26 }, { opacity: 1, y: 0, duration: 0.7, ease: 'power3.out' });
       ScrollTrigger.refresh();
       return undefined;
     }
@@ -87,33 +87,33 @@ export default function Work() {
         <div className="section-head work__head">
           <div className="section-head__left">
             <Reveal as="p" className="section-label">
-              <span>04</span> Selected Work
+              <span>04</span> {t('work.label')}
             </Reveal>
             <SplitHeading
+              key={`work-title-${lang}`}
               as="h2"
               id="work-title"
               className="section-title"
-              parts={[{ text: 'WORK THAT ' }, { text: 'speaks.', className: 'serif gradient-text' }]}
+              parts={[{ text: t('work.titleA') }, { text: t('work.titleB'), className: 'serif gradient-text' }]}
               mode="words"
               stagger={0.075}
             />
           </div>
 
           <Reveal className="section-head__right" delay={0.1}>
-            <p className="section-copy">
-              Commercials, reels, promos and motion pieces — real edits from my library, organised so you can find
-              the side of my work you need.
-            </p>
+            <p className="section-copy">{t('work.copy')}</p>
             <div className="work__meta">
-              <span>{String(projects.length).padStart(2, '0')} projects</span>
+              <span>
+                {String(projects.length).padStart(2, '0')} {t('work.projects')}
+              </span>
               <i aria-hidden="true" />
-              <span>Hover to preview · Tap to play</span>
+              <span>{t('work.meta')}</span>
             </div>
           </Reveal>
         </div>
 
         <Reveal className="work__filter-wrap" delay={0.05}>
-          <div className="work__filters" role="group" aria-label="Filter projects by category">
+          <div className="work__filters" role="group" aria-label={t('work.filterAria')}>
             {CATEGORIES.map((category) => {
               const count = getCategoryCount(category.id);
               const isActive = filter === category.id;
@@ -126,7 +126,7 @@ export default function Work() {
                   aria-pressed={isActive}
                   data-cursor="hover"
                 >
-                  <span>{category.label}</span>
+                  <span>{t(`cat.${category.id}`)}</span>
                   <sup>{String(count).padStart(2, '0')}</sup>
                 </button>
               );
@@ -147,20 +147,19 @@ export default function Work() {
                 <Clapperboard size={28} />
               </span>
               <div>
-                <h3>{filter === 'all' ? 'The first story is on its way.' : 'This category is ready for its first story.'}</h3>
+                <h3>{filter === 'all' ? t('work.emptyAllTitle') : t('work.emptyCatTitle')}</h3>
                 {filter === 'all' ? (
-                  <p>
-                    No projects have been published yet. This space is reserved for real work — never placeholders.
-                  </p>
+                  <p>{t('work.emptyAllText')}</p>
                 ) : (
                   <p>
-                    No projects in {CATEGORY_LABELS[filter]} have been published yet. This space is reserved for real
-                    work — never placeholders.
+                    {t('work.emptyCatTextA')}
+                    {t(`cat.${filter}`)}
+                    {t('work.emptyCatTextB')}
                   </p>
                 )}
               </div>
               <MagneticButton href="#contact" variant="primary" icon={<ArrowUpRight size={16} />}>
-                Start a Project
+                {t('work.startProject')}
               </MagneticButton>
             </div>
           )}

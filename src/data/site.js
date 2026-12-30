@@ -1,11 +1,11 @@
 export const NAV_LINKS = [
-  { label: 'Showreel', href: '#showreel' },
-  { label: 'Reels', href: '#reels' },
-  { label: 'Motion', href: '#motion' },
-  { label: 'Work', href: '#work' },
-  { label: 'About', href: '#about' },
-  { label: 'Services', href: '#services' },
-  { label: 'Contact', href: '#contact' },
+  { label: 'Showreel', labelKey: 'nav.showreel', href: '#showreel' },
+  { label: 'Reels', labelKey: 'nav.reels', href: '#reels' },
+  { label: 'Motion', labelKey: 'nav.motion', href: '#motion' },
+  { label: 'Work', labelKey: 'nav.work', href: '#work' },
+  { label: 'About', labelKey: 'nav.about', href: '#about' },
+  { label: 'Services', labelKey: 'nav.services', href: '#services' },
+  { label: 'Contact', labelKey: 'nav.contact', href: '#contact' },
 ];
 
 export const CONTACT = {
@@ -66,6 +66,8 @@ export const SHOWREEL = {
 export const SERVICES = [
   {
     id: 'video-editing',
+    titleKey: 'services.s1.title',
+    descKey: 'services.s1.desc',
     title: 'Professional Video Editing',
     icon: 'Film',
     description:
@@ -73,6 +75,8 @@ export const SERVICES = [
   },
   {
     id: 'motion-graphics',
+    titleKey: 'services.s2.title',
+    descKey: 'services.s2.desc',
     title: 'Motion Graphics',
     icon: 'Sparkles',
     description:
@@ -80,6 +84,8 @@ export const SERVICES = [
   },
   {
     id: 'reels-shorts',
+    titleKey: 'services.s3.title',
+    descKey: 'services.s3.desc',
     title: 'Reels & Shorts',
     icon: 'Smartphone',
     description:
@@ -87,6 +93,8 @@ export const SERVICES = [
   },
   {
     id: 'social-advertising',
+    titleKey: 'services.s4.title',
+    descKey: 'services.s4.desc',
     title: 'Social Media Advertising',
     icon: 'Megaphone',
     description:
@@ -94,6 +102,8 @@ export const SERVICES = [
   },
   {
     id: 'cinematic-editing',
+    titleKey: 'services.s5.title',
+    descKey: 'services.s5.desc',
     title: 'Cinematic Editing',
     icon: 'Clapperboard',
     description:
@@ -101,6 +111,8 @@ export const SERVICES = [
   },
   {
     id: 'color-grading',
+    titleKey: 'services.s6.title',
+    descKey: 'services.s6.desc',
     title: 'Color Grading',
     icon: 'Palette',
     description:
@@ -108,6 +120,8 @@ export const SERVICES = [
   },
   {
     id: 'sound-design',
+    titleKey: 'services.s7.title',
+    descKey: 'services.s7.desc',
     title: 'Sound Design',
     icon: 'AudioLines',
     description:
@@ -115,6 +129,8 @@ export const SERVICES = [
   },
   {
     id: 'promotional-videos',
+    titleKey: 'services.s8.title',
+    descKey: 'services.s8.desc',
     title: 'Promotional Videos',
     icon: 'Rocket',
     description:
@@ -123,10 +139,10 @@ export const SERVICES = [
 ];
 
 export const MARQUEE_ITEMS = [
-  'Storytelling',
-  'Video Editing',
-  'Motion Design',
-  'Color Grading',
-  'Sound Design',
-  'Reels & Shorts',
+  { label: 'Storytelling', key: 'marquee.storytelling' },
+  { label: 'Video Editing', key: 'marquee.videoEditing' },
+  { label: 'Motion Design', key: 'marquee.motionDesign' },
+  { label: 'Color Grading', key: 'marquee.colorGrading' },
+  { label: 'Sound Design', key: 'marquee.soundDesign' },
+  { label: 'Reels & Shorts', key: 'marquee.reelsShorts' },
 ];

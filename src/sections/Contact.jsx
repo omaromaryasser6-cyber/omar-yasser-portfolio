@@ -4,39 +4,43 @@ import Reveal from '../components/ui/Reveal';
 import MagneticButton from '../components/ui/MagneticButton';
 import { WhatsAppIcon, SOCIAL_ICONS } from '../components/ui/BrandIcons';
 import { CONTACT } from '../data/site';
+import { useUi } from '../context/UiContext';
 
 export default function Contact() {
+  const { t, lang } = useUi();
   return (
     <section id="contact" className="section contact" aria-labelledby="contact-title">
       <div className="contact__bg" aria-hidden="true">
         <span className="contact__glow contact__glow--one" />
         <span className="contact__glow contact__glow--two" />
-        <span className="contact__watermark">LET&apos;S TALK</span>
+        <span className="contact__watermark">{t('contact.watermark')}</span>
       </div>
 
       <div className="container contact__inner">
         <Reveal as="p" className="section-label">
-          <span>07</span> Contact
+          <span>07</span> {t('contact.label')}
         </Reveal>
 
         <div className="contact__headline">
           <SplitHeading
+            key={`contact-title-${lang}`}
             as="h2"
             id="contact-title"
             className="contact__title"
-            parts={[{ text: 'HAVE A PROJECT' }, { br: true }, { text: 'IN MIND?' }]}
+            parts={[{ text: t('contact.title1') }, { br: true }, { text: t('contact.title2') }]}
             mode="words"
             stagger={0.075}
           />
           <SplitHeading
+            key={`contact-accent-${lang}`}
             as="p"
             className="contact__title contact__title--accent"
             parts={[
-              { text: "LET'S CREATE" },
+              { text: t('contact.accent1') },
               { br: true },
-              { text: 'SOMETHING' },
+              { text: t('contact.accent2') },
               { br: true },
-              { text: 'unforgettable.', className: 'serif gradient-text' },
+              { text: t('contact.accent3'), className: 'serif gradient-text' },
             ]}
             mode="words"
             stagger={0.07}
@@ -46,10 +50,7 @@ export default function Contact() {
 
         <div className="contact__grid">
           <Reveal className="contact__intro" delay={0.08}>
-            <p className="contact__lead">
-              Tell me what you&apos;re imagining. Whether it&apos;s a reel, a commercial, a promo or a story that needs
-              the right rhythm — let&apos;s make it land.
-            </p>
+            <p className="contact__lead">{t('contact.lead')}</p>
 
             <div className="contact__actions">
               <MagneticButton
@@ -59,7 +60,7 @@ export default function Contact() {
                 iconPosition="left"
                 strength={0.18}
               >
-                Chat on WhatsApp
+                {t('contact.whatsapp')}
               </MagneticButton>
               <MagneticButton
                 href={`tel:${CONTACT.phones[0].tel}`}
@@ -68,11 +69,11 @@ export default function Contact() {
                 iconPosition="left"
                 strength={0.18}
               >
-                Call 0114 095 2597
+                {t('contact.call')}
               </MagneticButton>
             </div>
 
-            <div className="contact__socials" aria-label="Social media">
+            <div className="contact__socials" aria-label={t('contact.socialsAria')}>
               {CONTACT.socials.map((social) => {
                 const Icon = SOCIAL_ICONS[social.id];
                 return (
@@ -88,7 +89,7 @@ export default function Contact() {
                       <Icon size={18} />
                     </span>
                     <span className="contact__social-text">
-                      <small>Follow on</small>
+                      <small>{t('contact.follow')}</small>
                       <strong>{social.label}</strong>
                     </span>
                     <ArrowUpRight size={16} className="contact__social-arrow" aria-hidden="true" />
@@ -100,9 +101,9 @@ export default function Contact() {
 
           <Reveal className="contact__board" delay={0.16}>
             <div className="contact__board-head">
-              <span>Direct lines</span>
+              <span>{t('contact.direct')}</span>
               <span className="contact__open">
-                <i aria-hidden="true" /> Open for projects
+                <i aria-hidden="true" /> {t('contact.open')}
               </span>
             </div>
 
@@ -112,11 +113,13 @@ export default function Contact() {
                   <Phone size={18} />
                 </span>
                 <div className="contact__row-text">
-                  <small>Phone {String(index + 1).padStart(2, '0')}</small>
+                  <small>
+                    {t('contact.phone')} {String(index + 1).padStart(2, '0')}
+                  </small>
                   <a href={`tel:${phone.tel}`}>{phone.display}</a>
                 </div>
                 <a className="contact__call" href={`tel:${phone.tel}`} data-cursor="hover">
-                  Call now <ArrowUpRight size={15} />
+                  {t('contact.callNow')} <ArrowUpRight size={15} />
                 </a>
               </div>
             ))}
@@ -126,7 +129,7 @@ export default function Contact() {
                 <WhatsAppIcon size={18} />
               </span>
               <div className="contact__row-text">
-                <small>WhatsApp</small>
+                <small>{t('contact.whatsappLabel')}</small>
                 <a href={CONTACT.whatsapp.url} target="_blank" rel="noopener noreferrer">
                   {CONTACT.whatsapp.display}
                 </a>
@@ -138,14 +141,11 @@ export default function Contact() {
                 rel="noopener noreferrer"
                 data-cursor="hover"
               >
-                Message <ArrowUpRight size={15} />
+                {t('contact.message')} <ArrowUpRight size={15} />
               </a>
             </div>
 
-            <p className="contact__board-note">
-              Tap a number to call directly, or send a message on WhatsApp with a quick idea of your project, your
-              timeline and where the video will live.
-            </p>
+            <p className="contact__board-note">{t('contact.note')}</p>
           </Reveal>
         </div>
       </div>

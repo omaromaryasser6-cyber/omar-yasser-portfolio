@@ -14,6 +14,23 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#0b0608" />
+    <!-- Pre-paint preferences (theme + language) so there is no colour/direction flash before React mounts. -->
+    <script>
+      (function () {
+        try {
+          var d = document.documentElement;
+          if (localStorage.getItem('oy-theme') === 'blue') d.setAttribute('data-theme', 'blue');
+          var l = localStorage.getItem('oy-lang');
+          if (l === 'ar') {
+            d.lang = 'ar';
+            d.dir = 'rtl';
+          } else if (l === 'en') {
+            d.lang = 'en';
+            d.dir = 'ltr';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <!-- Google Search Console ownership verification (issued by Google for this exact URL-prefix property) -->
     <meta name="google-site-verification" content="fhcHSBVVxX3FR_SvCnUvyhu33ldvAQO4Z9KkBBdEu50" />
     <link rel="canonical" href="https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/" />

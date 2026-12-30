@@ -1,10 +1,12 @@
 import SplitHeading from '../components/ui/SplitHeading';
 import Reveal from '../components/ui/Reveal';
+import { useUi } from '../context/UiContext';
 import { resolveMediaUrl } from '../lib/media';
 
-const FOCUS = ['Storytelling', 'Creative editing', 'Motion design', 'Sound & cinematic presentation'];
-
 export default function About() {
+  const { t, lang } = useUi();
+  const focus = [t('about.focus1'), t('about.focus2'), t('about.focus3'), t('about.focus4')];
+
   return (
     <section id="about" className="section about" aria-labelledby="about-title">
       <div className="container about__inner">
@@ -17,7 +19,7 @@ export default function About() {
             <div className="about__portrait">
               <img
                 src={resolveMediaUrl('/assets/images/profile/omar.webp')}
-                alt="Omar Yasser standing outdoors among greenery"
+                alt={t('about.portraitAlt')}
                 width="288"
                 height="288"
                 loading="lazy"
@@ -30,7 +32,7 @@ export default function About() {
               <i aria-hidden="true" />
               <span>
                 <strong>Omar Yasser</strong>
-                <small>Video Editor &amp; Motion Designer</small>
+                <small>{t('about.badgeRole')}</small>
               </span>
             </span>
 
@@ -42,36 +44,34 @@ export default function About() {
 
         <div className="about__copy">
           <Reveal as="p" className="section-label">
-            <span>05</span> About Me
+            <span>05</span> {t('about.label')}
           </Reveal>
 
           <SplitHeading
+            key={`about-title-${lang}`}
             as="h2"
             id="about-title"
             className="section-title about__title"
             parts={[
-              { text: 'THE CREATIVE MIND' },
+              { text: t('about.title1') },
               { br: true },
-              { text: 'BEHIND THE ' },
-              { text: 'frames.', className: 'serif gradient-text' },
+              { text: t('about.title2') },
+              { text: t('about.title3'), className: 'serif gradient-text' },
             ]}
             mode="words"
             stagger={0.065}
           />
 
           <Reveal as="p" className="about__lead" delay={0.08}>
-            I&apos;m Omar Yasser, a Video Editor and Motion Graphics Designer passionate about transforming raw
-            footage into engaging visual experiences.
+            {t('about.lead')}
           </Reveal>
 
           <Reveal as="p" className="about__text" delay={0.14}>
-            I focus on storytelling, creative editing, motion design, sound design, and cinematic presentation. My
-            portfolio brings together commercial edits, social media reels, promotional videos and motion graphics —
-            each built around a clear idea, deliberate pacing and a rhythm that keeps viewers watching.
+            {t('about.text')}
           </Reveal>
 
           <Reveal className="about__focus" delay={0.2}>
-            {FOCUS.map((item, index) => (
+            {focus.map((item, index) => (
               <span key={item}>
                 <i aria-hidden="true">{String(index + 1).padStart(2, '0')}</i>
                 {item}
@@ -81,7 +81,7 @@ export default function About() {
 
           <Reveal className="about__signature" delay={0.26}>
             <span className="serif">Omar Yasser</span>
-            <small>Video Editor &amp; Motion Graphics Designer</small>
+            <small>{t('about.role')}</small>
           </Reveal>
         </div>
       </div>
