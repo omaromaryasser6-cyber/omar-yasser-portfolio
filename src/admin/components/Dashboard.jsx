@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
+  Bell,
   Clapperboard,
   ExternalLink,
   Eye,
@@ -21,13 +22,21 @@ import {
 } from 'lucide-react';
 import { CATEGORIES, CATEGORY_LABELS } from '../../data/projects';
 import { resolveMediaUrl } from '../../lib/media';
-import { deleteProjectRow, listAllProjects, removeStorageObjects, reorderProjects, updateProjectRow } from '../lib/adminApi';
-import { BUCKET_THUMBNAILS, BUCKET_VIDEOS, formatBytes } from '../lib/upload';
+import { supabase } from '../../lib/supabase';
+import { deleteProjectRow, listAllProjects, reorderProjects, updateProjectRow } from '../lib/adminApi';
+import { deleteContactMessage, listContactMessages, playNotificationSound, setContactMessageRead } from '../lib/messages';
+import { TIGRIS_MODE } from '../lib/provider';
+import { removeMediaObject } from '../lib/storage';
+import { formatBytes } from '../lib/upload';
 import ProjectEditor from './ProjectEditor';
 import StoragePanel from './StoragePanel';
+import MessagesPanel from './MessagesPanel';
 import ReelsOrderPanel from './ReelsOrderPanel';
 import ConfirmDialog from './ConfirmDialog';
 import Toasts from './Toasts';
+
+const MESSAGES_POLL_MS = 20000;
+const SOUND_PREF_KEY = 'oy-admin-message-sound';
 
 const CATEGORY_OPTIONS = CATEGORIES.filter((category) => category.id !== 'all');
 const BASE = import.meta.env.BASE_URL || '/';
@@ -83,8 +92,27 @@ export default function Dashboard({ user, onSignOut }) {
   const [dragId, setDragId] = useState(null);
   const [dragOverId, setDragOverId] = useState(null);
 
+  // Customer messages inbox (private — RLS only lets admins read contact_messages).
+  const [messages, setMessages] = useState([]);
+  const [messagesLoading, setMessagesLoading] = useState(true);
+  const [messagesError, setMessagesError] = useState('');
+  const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(() => {
+    try {
+      return window.localStorage.getItem(SOUND_PREF_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+  const messagesLoadedRef = useRef(false);
+  const soundEnabledRef = useRef(soundEnabled);
+  soundEnabledRef.current = soundEnabled;
+  const mountedRef = useRef(true);
   const dragSnapshotRef = useRef(null);
   const toastIdRef = useRef(0);
 
@@ -95,6 +123,140 @@ export default function Dashboard({ user, onSignOut }) {
     window.setTimeout(() => setToasts((list) => list.filter((toast) => toast.id !== id)), type === 'error' ? 8000 : 4800);
   }, []);
   const dismissToast = useCallback((id) => setToasts((list) => list.filter((toast) => toast.id !== id)), []);
+
+  /* -------------------------- customer messages --------------------- */
+  // Loads newest-first messages, and when a poll / Realtime event brings a message that was not
+  // in the previous list it shows a toast and (if enabled) plays a short beep.
+  const loadMessages = useCallback(
+    async (silent = false) => {
+      if (!silent) setMessagesLoading(true);
+      try {
+        const rows = await listContactMessages();
+        if (!mountedRef.current) return;
+        if (messagesLoadedRef.current) {
+          const seen = new Set(messagesRef.current.map((message) => message.id));
+          const fresh = rows.filter((message) => !seen.has(message.id) && !message.is_read);
+          if (fresh.length) {
+            const newest = fresh[0];
+            pushToast(
+              'info',
+              fresh.length === 1 ? 'New customer message' : `${fresh.length} new customer messages`,
+              `${newest.name || 'A visitor'}${newest.subject ? ` — ${newest.subject}` : ''}`,
+            );
+            if (soundEnabledRef.current) playNotificationSound();
+          }
+        }
+        messagesRef.current = rows;
+        messagesLoadedRef.current = true;
+        setMessages(rows);
+        setMessagesError('');
+      } catch (error) {
+        if (mountedRef.current) setMessagesError(error?.message || 'Could not load customer messages.');
+      } finally {
+        if (mountedRef.current) setMessagesLoading(false);
+      }
+    },
+    [pushToast],
+  );
+
+  const handleToggleSound = useCallback((next) => {
+    const enabled = Boolean(next);
+    setSoundEnabled(enabled);
+    soundEnabledRef.current = enabled;
+    try {
+      window.localStorage.setItem(SOUND_PREF_KEY, enabled ? 'on' : 'off');
+    } catch {
+      /* preference is best effort */
+    }
+    if (enabled) playNotificationSound();
+  }, []);
+
+  const handleRefreshMessages = useCallback(() => loadMessages(true), [loadMessages]);
+
+  const handleMarkRead = useCallback(
+    async (id, isRead) => {
+      const snapshot = messagesRef.current;
+      const optimistic = snapshot.map((message) => (message.id === id ? { ...message, is_read: Boolean(isRead) } : message));
+      messagesRef.current = optimistic;
+      setMessages(optimistic);
+      try {
+        const saved = await setContactMessageRead(id, isRead);
+        const next = messagesRef.current.map((message) =>
+          message.id === id ? { ...message, ...(saved || {}), is_read: saved?.is_read ?? Boolean(isRead) } : message,
+        );
+        messagesRef.current = next;
+        setMessages(next);
+      } catch (error) {
+        messagesRef.current = snapshot;
+        setMessages(snapshot);
+        pushToast('error', 'Could not update the message', error?.message || '');
+        throw error;
+      }
+    },
+    [pushToast],
+  );
+
+  const handleDeleteMessage = useCallback(
+    async (id) => {
+      try {
+        await deleteContactMessage(id);
+        const next = messagesRef.current.filter((message) => message.id !== id);
+        messagesRef.current = next;
+        setMessages(next);
+      } catch (error) {
+        pushToast('error', 'Could not delete the message', error?.message || '');
+        throw error;
+      }
+    },
+    [pushToast],
+  );
+
+  const unreadCount = useMemo(() => messages.filter((message) => !message.is_read).length, [messages]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    loadMessages();
+  }, [loadMessages]);
+
+  // Realtime gives instant notifications; the 20 s poll is the fallback when the websocket is
+  // blocked or reconnecting (and also refreshes when the tab becomes visible again).
+  useEffect(() => {
+    let channel = null;
+    try {
+      channel = supabase
+        .channel('admin-contact-messages')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'contact_messages' }, () => {
+          loadMessages(true);
+        })
+        .subscribe((status) => {
+          if (mountedRef.current) setRealtimeConnected(status === 'SUBSCRIBED');
+        });
+    } catch {
+      if (mountedRef.current) setRealtimeConnected(false);
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') loadMessages(true);
+    }, MESSAGES_POLL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadMessages(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      try {
+        supabase.removeChannel(channel);
+      } catch {
+        /* noop */
+      }
+    };
+  }, [loadMessages]);
 
   /* ------------------------------ loading --------------------------- */
   const load = useCallback(async (silent = false) => {
@@ -335,9 +497,13 @@ export default function Dashboard({ user, onSignOut }) {
     setDeleteError('');
     try {
       await deleteProjectRow(item.id);
+      // Delete each stored file from whichever provider holds it (Tigris via tigris-api, or the
+      // legacy Supabase buckets for old projects). Bundled media has no path and is skipped.
       const jobs = [];
-      if (item.video_path) jobs.push(removeStorageObjects(BUCKET_VIDEOS, [item.video_path]));
-      if (item.thumbnail_path) jobs.push(removeStorageObjects(BUCKET_THUMBNAILS, [item.thumbnail_path]));
+      if (item.video_path) jobs.push(removeMediaObject(item.video_storage || 'supabase', 'video', item.video_path));
+      if (item.thumbnail_path) {
+        jobs.push(removeMediaObject(item.thumbnail_storage || 'supabase', 'thumbnail', item.thumbnail_path));
+      }
       await Promise.allSettled(jobs);
       const next = itemsRef.current.filter((entry) => entry.id !== item.id);
       itemsRef.current = next;
@@ -378,6 +544,22 @@ export default function Dashboard({ user, onSignOut }) {
           </a>
 
           <div className="adm-topbar__actions">
+            <button
+              type="button"
+              className={`adm-btn adm-btn--ghost adm-btn--sm adm-topbar__msgs ${unreadCount > 0 ? 'has-unread' : ''}`}
+              onClick={() => document.getElementById('adm-messages')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              aria-label={unreadCount > 0 ? `Customer messages, ${unreadCount} unread` : 'Customer messages'}
+              title={unreadCount > 0 ? `${unreadCount} unread customer message${unreadCount === 1 ? '' : 's'}` : 'Customer messages'}
+              data-testid="topbar-messages"
+            >
+              <Bell size={14} />
+              <span>Messages</span>
+              {unreadCount > 0 && (
+                <span className="adm-topbar__badge" data-testid="topbar-unread-badge">
+                  {unreadCount > 99 ? '99+' : unreadCount}
+                </span>
+              )}
+            </button>
             <a className="adm-btn adm-btn--ghost adm-btn--sm" href={BASE} target="_blank" rel="noreferrer">
               <ExternalLink size={14} /> <span>View site</span>
             </a>
@@ -465,10 +647,25 @@ export default function Dashboard({ user, onSignOut }) {
           </article>
         </section>
 
+        <MessagesPanel
+          messages={messages}
+          loading={messagesLoading}
+          error={messagesError}
+          unreadCount={unreadCount}
+          realtimeConnected={realtimeConnected}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+          onRefresh={handleRefreshMessages}
+          onMarkRead={handleMarkRead}
+          onDelete={handleDeleteMessage}
+          pushToast={pushToast}
+        />
+
         <StoragePanel
           items={items}
           refreshKey={storageRefresh}
           onOpenProject={(project) => setEditor({ project })}
+          onProjectsChanged={() => load(true)}
           pushToast={pushToast}
         />
 
@@ -758,8 +955,10 @@ export default function Dashboard({ user, onSignOut }) {
         </section>
 
         <p className="adm-footnote">
-          Projects are stored in Supabase (Postgres + Storage). The public portfolio reads the published rows directly, so
-          every change here is live on the next page load.
+          Projects and customer messages are stored in Supabase (Postgres, with row-level security). Videos and thumbnails
+          are stored in {TIGRIS_MODE ? 'Tigris' : 'Supabase Storage'} — legacy files stay where they are until you migrate
+          them from the Storage panel. The public portfolio reads the published rows directly, so every change here is live
+          on the next page load.
         </p>
       </main>
 
@@ -776,7 +975,7 @@ export default function Dashboard({ user, onSignOut }) {
       {deleting && (
         <ConfirmDialog
           title={`Delete “${deleting.title}”?`}
-          body="This permanently removes the project from the portfolio and deletes its uploaded video and thumbnail from Storage. This cannot be undone."
+          body={`This permanently removes the project from the portfolio and deletes its uploaded video and thumbnail from ${TIGRIS_MODE ? 'Tigris (and Supabase Storage for any older files)' : 'Storage'}. This cannot be undone.`}
           confirmLabel="Delete project"
           error={deleteError}
           onConfirm={confirmDelete}

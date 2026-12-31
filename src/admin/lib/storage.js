@@ -1,18 +1,27 @@
 import { supabase } from '../../lib/supabase';
-import { describeError } from './adminApi';
+import { describeError, removeStorageObjects } from './adminApi';
+import { TIGRIS_MODE } from './provider';
+import { deleteTigrisObjects, getTigrisUsage } from './tigris';
 import { BUCKET_THUMBNAILS, BUCKET_VIDEOS } from './upload';
 
 /**
  * Storage usage tracking for the admin dashboard.
  *
- * Supabase free plan gives 1 GB of Storage in total. To make sure the dashboard can never run
- * into a hard limit silently, the admin tracks how much every video + thumbnail uses and blocks
- * an upload BEFORE it starts when it would not fit under the configured allowance.
- * Everything here is plain browser code talking to the existing public buckets — no new
- * service, no extra cost.
+ * Supabase mode: free plan gives 1 GB of Storage in total. To make sure the dashboard can never
+ * run into a hard limit silently, the admin tracks how much every video + thumbnail uses and
+ * blocks an upload BEFORE it starts when it would not fit under the configured allowance.
+ *
+ * Tigris mode (VITE_STORAGE_PROVIDER=tigris): the same shape comes from ListObjectsV2 through
+ * the secured tigris-api Edge Function, and the default allowance is 5000 MB (override with
+ * VITE_STORAGE_LIMIT_MB). In this mode BOTH new videos (small single PUT and large multipart)
+ * and new thumbnails are stored in Tigris; legacy files that stay in Supabase Storage are listed
+ * separately in the Storage panel's migration section.
  */
 
-export const STORAGE_LIMIT_MB = Math.max(1, Number(import.meta.env.VITE_STORAGE_LIMIT_MB) || 1000);
+export const STORAGE_LIMIT_MB = Math.max(
+  1,
+  Number(import.meta.env.VITE_STORAGE_LIMIT_MB) || (TIGRIS_MODE ? 5000 : 1000),
+);
 export const STORAGE_LIMIT_BYTES = Math.round(STORAGE_LIMIT_MB * 1024 * 1024);
 /** Warn (not block) once usage passes this share of the limit. */
 export const STORAGE_WARN_RATIO = 0.9;
@@ -84,16 +93,42 @@ async function listBucketFiles(bucket) {
 const byNewest = (a, b) => b._time - a._time || String(b.name).localeCompare(String(a.name));
 
 /**
- * Measure both media buckets.
- * @returns {Promise<{videos: object[], thumbnails: object[], videoBytes: number, thumbnailBytes: number, usedBytes: number, limitBytes: number, remainingBytes: number, percent: number, checkedAt: number}>}
+ * Measure stored media (Tigris when the provider flag is on, otherwise Supabase Storage).
+ * @returns {Promise<{provider: string, videos: object[], thumbnails: object[], videoBytes: number, thumbnailBytes: number, usedBytes: number, limitBytes: number, remainingBytes: number, percent: number, checkedAt: number}>}
  */
 export async function getStorageUsage(limitBytes = STORAGE_LIMIT_BYTES) {
   let videoFiles;
   let thumbFiles;
-  try {
-    [videoFiles, thumbFiles] = await Promise.all([listBucketFiles(BUCKET_VIDEOS), listBucketFiles(BUCKET_THUMBNAILS)]);
-  } catch (error) {
-    throw new Error(describeError(error, 'Could not read the Storage usage.'));
+  let provider = 'supabase';
+  let bucket = '';
+
+  if (TIGRIS_MODE) {
+    let tigris;
+    try {
+      tigris = await getTigrisUsage();
+    } catch (error) {
+      throw new Error(error?.message || 'Could not read the Tigris usage.');
+    }
+    provider = 'tigris';
+    bucket = tigris.bucket || '';
+    videoFiles = (tigris.videos || []).map((file) => ({
+      ...file,
+      provider: 'tigris',
+      bucket: bucket,
+      _time: Number(file._time) || Date.parse(file.lastModified || '') || 0,
+    }));
+    thumbFiles = (tigris.thumbnails || []).map((file) => ({
+      ...file,
+      provider: 'tigris',
+      bucket: bucket,
+      _time: Number(file._time) || Date.parse(file.lastModified || '') || 0,
+    }));
+  } else {
+    try {
+      [videoFiles, thumbFiles] = await Promise.all([listBucketFiles(BUCKET_VIDEOS), listBucketFiles(BUCKET_THUMBNAILS)]);
+    } catch (error) {
+      throw new Error(describeError(error, 'Could not read the Storage usage.'));
+    }
   }
 
   videoFiles.sort(byNewest);
@@ -105,6 +140,8 @@ export async function getStorageUsage(limitBytes = STORAGE_LIMIT_BYTES) {
   const limit = Number.isFinite(limitBytes) && limitBytes > 0 ? limitBytes : STORAGE_LIMIT_BYTES;
 
   return {
+    provider,
+    bucket,
     videos: videoFiles,
     thumbnails: thumbFiles,
     videoBytes,
@@ -175,4 +212,19 @@ export function evaluateStorageHeadroom(usage, incomingBytes, limitBytes) {
 /** Human-readable summary of the configured allowance, for the editor and docs. */
 export function storageLimitLabel() {
   return `${STORAGE_LIMIT_MB} MB`;
+}
+
+/**
+ * Provider-aware deletion of one stored object.
+ *   provider = 'tigris'   → S3 DeleteObject through tigris-api (key is videos/... or thumbnails/...)
+ *   provider = 'supabase' → existing public bucket removal
+ * Bundled media has no stored object and is skipped by callers.
+ */
+export async function removeMediaObject(provider, kind, path) {
+  if (!path) return;
+  if (provider === 'tigris') {
+    await deleteTigrisObjects([path]);
+    return;
+  }
+  await removeStorageObjects(kind === 'video' ? BUCKET_VIDEOS : BUCKET_THUMBNAILS, [path]);
 }

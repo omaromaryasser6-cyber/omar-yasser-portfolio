@@ -1,22 +1,29 @@
 import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY } from '../../lib/supabase';
 import { UploadCancelledError } from './compress';
+import { TIGRIS_MAX_VIDEO_MB, TIGRIS_MODE } from './provider';
 
 /**
  * Media helpers for the admin dashboard: validation, metadata probing, poster capture
  * and direct uploads to Supabase Storage with real progress events.
+ *
+ * In Tigris mode (VITE_STORAGE_PROVIDER=tigris) videos are not compressed in the browser
+ * and the direct-upload limit comes from VITE_TIGRIS_MAX_VIDEO_MB (default 500 MB); the
+ * actual upload goes through lib/tigris.js. Thumbnails can still use uploadToStorageWithRetry.
  */
 
-export const MAX_VIDEO_MB = Math.max(1, Number(import.meta.env.VITE_MAX_VIDEO_MB) || 50);
+export const MAX_VIDEO_MB = TIGRIS_MODE
+  ? TIGRIS_MAX_VIDEO_MB
+  : Math.max(1, Number(import.meta.env.VITE_MAX_VIDEO_MB) || 50);
 export const MAX_IMAGE_MB = Math.max(1, Number(import.meta.env.VITE_MAX_IMAGE_MB) || 10);
 /**
  * Largest source clip the dashboard accepts. Anything above MAX_VIDEO_MB is compressed in the
  * browser first (see lib/compress.js), so editors can pick a 100–300 MB export straight from
  * their editing software instead of re-exporting by hand. Default: 1 GB.
+ * With Tigris there is no in-browser compression step: clips up to MAX_VIDEO_MB upload directly.
  */
-export const MAX_SOURCE_VIDEO_MB = Math.max(
-  MAX_VIDEO_MB,
-  Number(import.meta.env.VITE_MAX_SOURCE_VIDEO_MB) || 1024,
-);
+export const MAX_SOURCE_VIDEO_MB = TIGRIS_MODE
+  ? MAX_VIDEO_MB
+  : Math.max(MAX_VIDEO_MB, Number(import.meta.env.VITE_MAX_SOURCE_VIDEO_MB) || 1024);
 
 export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 export const MAX_SOURCE_VIDEO_BYTES = MAX_SOURCE_VIDEO_MB * 1024 * 1024;
@@ -72,7 +79,9 @@ export function validateVideoFile(file) {
   if (!okType) return 'Unsupported video type. Upload an MP4 (H.264), WebM or MOV file.';
   if (file.size <= 0) return 'This video file is empty. Choose a playable MP4, WebM or MOV clip.';
   if (file.size > MAX_SOURCE_VIDEO_BYTES) {
-    return `This video is ${formatBytes(file.size)}. Source clips up to ${MAX_SOURCE_VIDEO_MB} MB are accepted (videos over ${MAX_VIDEO_MB} MB are compressed in the browser before upload) — trim it or export a smaller file and try again.`;
+    return TIGRIS_MODE
+      ? `This video is ${formatBytes(file.size)}. Tigris uploads accept clips up to ${MAX_VIDEO_MB} MB — trim it or export a smaller file and try again.`
+      : `This video is ${formatBytes(file.size)}. Source clips up to ${MAX_SOURCE_VIDEO_MB} MB are accepted (videos over ${MAX_VIDEO_MB} MB are compressed in the browser before upload) — trim it or export a smaller file and try again.`;
   }
   return null;
 }

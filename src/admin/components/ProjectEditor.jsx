@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { CATEGORIES } from '../../data/projects';
 import { resolveMediaUrl } from '../../lib/media';
-import { insertProject, updateProjectRow, removeStorageObjects } from '../lib/adminApi';
+import { insertProject, updateProjectRow } from '../lib/adminApi';
+import { TIGRIS_MODE } from '../lib/provider';
+import { uploadFileToTigris } from '../lib/tigris';
 import {
   AUTO_TARGET,
   COMPRESSION_TARGETS,
@@ -29,7 +31,7 @@ import {
   pickCompressionSettings,
   resolveAutoTargetBytes,
 } from '../lib/compress';
-import { STORAGE_LIMIT_BYTES, evaluateStorageHeadroom, getStorageUsage } from '../lib/storage';
+import { STORAGE_LIMIT_BYTES, evaluateStorageHeadroom, getStorageUsage, removeMediaObject } from '../lib/storage';
 import {
   BUCKET_THUMBNAILS,
   BUCKET_VIDEOS,
@@ -87,6 +89,11 @@ const makeId = () => {
  */
 export default function ProjectEditor({ project, items, onClose, onSaved }) {
   const isEdit = Boolean(project);
+
+  // Stable id for a brand-new project across repeated Save attempts. Uploads (and their resumable
+  // multipart sessions + localStorage resume records) are keyed by this id, so generating a fresh
+  // id on every submit would orphan the first attempt's parts and restart the upload from zero.
+  const [draftId] = useState(() => project?.id || makeId());
 
   const [title, setTitle] = useState(project?.title || '');
   const [description, setDescription] = useState(project?.description || '');
@@ -249,14 +256,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     });
   }, [videoFile, videoMeta, chosenTargetBytes, contentInfo]);
 
+  // In Tigris mode nothing is compressed or blocked by compression limits; the original file is uploaded.
   const chosenNeedsCompression = Boolean(
-    videoFile && chosenTargetBytes && needsCompressionForTarget(videoFile, chosenTargetBytes),
+    !TIGRIS_MODE && videoFile && chosenTargetBytes && needsCompressionForTarget(videoFile, chosenTargetBytes),
   );
-  const planRejected = Boolean(chosenNeedsCompression && compressionPlan && !compressionPlan.acceptable);
+  const planRejected = Boolean(!TIGRIS_MODE && chosenNeedsCompression && compressionPlan && !compressionPlan.acceptable);
   const compressionBlocked = Boolean(
-    chosenNeedsCompression && compressSupport && !compressSupport.supported,
+    !TIGRIS_MODE && chosenNeedsCompression && compressSupport && !compressSupport.supported,
   );
-  const autoUnavailable = Boolean(videoFile && compressTarget === AUTO_TARGET && !autoTargetBytes);
+  const autoUnavailable = Boolean(!TIGRIS_MODE && videoFile && compressTarget === AUTO_TARGET && !autoTargetBytes);
   const currentCompressionKey =
     videoFile && chosenTargetBytes ? compressionKeyFor(videoFile, chosenTargetBytes, contentTierKey) : '';
   const activeCompare =
@@ -319,21 +327,27 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       return;
     }
 
-    // Probe the local encoders once so the editor knows whether the comparison preview and
-    // smaller targets are available. A clip that already fits the Auto / upload limit still
-    // works in browsers without WebCodecs — only compression-dependent actions are blocked.
-    const support = await compressionSupport();
-    if (saving) return;
-    setCompressSupport(support);
-    if (file.size > MAX_COMPRESSION_TARGET_BYTES && !support?.supported) {
-      const limitText =
-        file.size > MAX_VIDEO_BYTES
-          ? `over the ${MAX_VIDEO_MB} MB upload limit`
-          : `larger than the ${formatBytes(MAX_COMPRESSION_TARGET_BYTES)} Auto compression target`;
-      setError(
-        `This video is ${formatBytes(file.size)}, ${limitText}, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export a smaller clip and try again.`,
-      );
-      return;
+    if (TIGRIS_MODE) {
+      // Tigris mode uploads the original file as-is (multipart for large clips): no in-browser
+      // compression, so WebCodecs is never required and the size ceiling is MAX_VIDEO_MB (500 MB).
+      setCompressSupport(null);
+    } else {
+      // Probe the local encoders once so the editor knows whether the comparison preview and
+      // smaller targets are available. A clip that already fits the Auto / upload limit still
+      // works in browsers without WebCodecs — only compression-dependent actions are blocked.
+      const support = await compressionSupport();
+      if (saving) return;
+      setCompressSupport(support);
+      if (file.size > MAX_COMPRESSION_TARGET_BYTES && !support?.supported) {
+        const limitText =
+          file.size > MAX_VIDEO_BYTES
+            ? `over the ${MAX_VIDEO_MB} MB upload limit`
+            : `larger than the ${formatBytes(MAX_COMPRESSION_TARGET_BYTES)} Auto compression target`;
+        setError(
+          `This video is ${formatBytes(file.size)}, ${limitText}, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export a smaller clip and try again.`,
+        );
+        return;
+      }
     }
 
     clearCompare();
@@ -374,7 +388,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         setDurationSeconds(Number(meta.duration.toFixed(2)));
       }
       setVideoMeta({ duration: meta.duration, width: meta.width, height: meta.height });
-      if (meta.width > 0 && meta.height > 0 && meta.duration > 0) startContentAnalysis(file);
+      if (!TIGRIS_MODE && meta.width > 0 && meta.height > 0 && meta.duration > 0) startContentAnalysis(file);
     } catch (err) {
       setError(err?.message || 'Could not read this video file.');
     } finally {
@@ -536,7 +550,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     compareAbortRef.current = null;
     setContentBusy(false);
 
-    const id = project?.id || makeId();
+    const id = project?.id || draftId;
     const uploaded = [];
     const controller = new AbortController();
     abortRef.current = controller;
@@ -547,6 +561,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     let thumbUrl = project?.thumbnail_url || '';
     let posterUrl = project?.poster_url || '';
     let thumbPath = project?.thumbnail_path || null;
+    // Which storage holds each file: 'supabase' | 'tigris' | 'bundled'. Existing projects keep
+    // their provider unless a new file is uploaded (which always uses the active provider).
+    const defaultProvider = TIGRIS_MODE ? 'tigris' : 'supabase';
+    let videoStorage =
+      project?.video_storage ||
+      (project?.video_path ? 'supabase' : project?.video_url ? 'bundled' : defaultProvider);
+    let thumbStorage =
+      project?.thumbnail_storage ||
+      (project?.thumbnail_path ? 'supabase' : project?.thumbnail_url || project?.poster_url ? 'bundled' : defaultProvider);
 
     const onCancel = () => signal.aborted;
 
@@ -587,7 +610,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
       let targetBytes = chosenTargetBytes;
       let targetLabel = chosenTargetLabel || (targetBytes ? formatBytes(targetBytes) : '');
-      if (hasVideo) {
+      if (hasVideo && !TIGRIS_MODE) {
         if (compressTarget === AUTO_TARGET) {
           const headroom = currentUsage
             ? Math.max(0, currentUsage.remainingBytes - thumbBytes)
@@ -609,7 +632,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         }
       }
 
-      const willCompress = hasVideo && needsCompressionForTarget(videoFile, targetBytes);
+      const willCompress = !TIGRIS_MODE && hasVideo && needsCompressionForTarget(videoFile, targetBytes);
       const plan = willCompress
         ? pickCompressionSettings({
             width: videoMeta.width,
@@ -698,64 +721,131 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
       /* -------- 5. Upload the video (retries transient network errors) -------- */
       if (hasVideo) {
-        const path = `${id}/${stamp}-${safeFileName(videoToUpload.name)}`;
         const videoLabel = compression ? 'Uploading compressed video' : 'Uploading video';
         const compressedNote = compression ? ` · compressed from ${formatBytes(compression.originalSize)}` : '';
-        setProgress({ label: videoLabel, value: compressWeight, detail: `0% of ${formatBytes(videoToUpload.size)}${compressedNote}`, phase: 'upload' });
-        await uploadToStorageWithRetry({
-          bucket: BUCKET_VIDEOS,
-          path,
-          file: videoToUpload,
-          signal,
-          onRetry: ({ attempt, retries, delay, error }) =>
-            setProgress({
-              label: 'Upload interrupted — retrying',
-              value: compressWeight,
-              detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
-              phase: 'upload',
-            }),
-          onProgress: (value) =>
-            setProgress({
-              label: videoLabel,
-              value: Math.round(compressWeight + value * videoWeight),
-              detail: `${Math.round(value * 100)}% of ${formatBytes(videoToUpload.size)}${compressedNote}`,
-              phase: 'upload',
-            }),
-        });
-        uploaded.push({ bucket: BUCKET_VIDEOS, path });
-        videoUrl = publicStorageUrl(BUCKET_VIDEOS, path);
-        videoPath = path;
+        if (TIGRIS_MODE) {
+          // Direct-to-Tigris upload: single presigned PUT for small clips, multipart with
+          // per-part retry and resume for large ones. Credentials stay in the tigris-api function.
+          const result = await uploadFileToTigris({
+            projectId: id,
+            kind: 'video',
+            file: videoToUpload,
+            signal,
+            onStatus: (status) =>
+              setProgress({
+                label: status || videoLabel,
+                value: Math.round(compressWeight),
+                detail: `${formatBytes(videoToUpload.size)} · large files upload in parts and can be resumed`,
+                phase: 'upload',
+              }),
+            onRetry: ({ attempt, retries, delay, error, partNumber, totalParts }) =>
+              setProgress((current) => ({
+                ...current,
+                label: partNumber ? `Retrying part ${partNumber}/${totalParts}` : 'Upload interrupted — retrying',
+                detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+                phase: 'upload',
+              })),
+            onProgress: ({ ratio }) =>
+              setProgress({
+                label: videoLabel,
+                value: Math.round(compressWeight + ratio * videoWeight),
+                detail: `${Math.round(ratio * 100)}% of ${formatBytes(videoToUpload.size)}${compressedNote}`,
+                phase: 'upload',
+              }),
+          });
+          uploaded.push({ provider: 'tigris', kind: 'video', path: result.key });
+          videoUrl = result.url;
+          videoPath = result.key;
+          videoStorage = 'tigris';
+        } else {
+          const path = `${id}/${stamp}-${safeFileName(videoToUpload.name)}`;
+          setProgress({ label: videoLabel, value: compressWeight, detail: `0% of ${formatBytes(videoToUpload.size)}${compressedNote}`, phase: 'upload' });
+          await uploadToStorageWithRetry({
+            bucket: BUCKET_VIDEOS,
+            path,
+            file: videoToUpload,
+            signal,
+            onRetry: ({ attempt, retries, delay, error }) =>
+              setProgress({
+                label: 'Upload interrupted — retrying',
+                value: compressWeight,
+                detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+                phase: 'upload',
+              }),
+            onProgress: (value) =>
+              setProgress({
+                label: videoLabel,
+                value: Math.round(compressWeight + value * videoWeight),
+                detail: `${Math.round(value * 100)}% of ${formatBytes(videoToUpload.size)}${compressedNote}`,
+                phase: 'upload',
+              }),
+          });
+          uploaded.push({ provider: 'supabase', kind: 'video', path });
+          videoUrl = publicStorageUrl(BUCKET_VIDEOS, path);
+          videoPath = path;
+          videoStorage = 'supabase';
+        }
       }
 
-      /* -------- 5. Upload the thumbnail -------- */
+      /* -------- 6. Upload the thumbnail -------- */
       if (hasThumb) {
-        const path = `${id}/${stamp}-${safeFileName(thumbToUpload.name || 'thumbnail.webp')}`;
         const thumbBase = compressWeight + videoWeight;
         setProgress({ label: 'Uploading thumbnail', value: thumbBase, detail: '', phase: 'upload' });
-        await uploadToStorageWithRetry({
-          bucket: BUCKET_THUMBNAILS,
-          path,
-          file: thumbToUpload,
-          signal,
-          onRetry: ({ attempt, retries, delay, error }) =>
-            setProgress({
-              label: 'Thumbnail upload interrupted — retrying',
-              value: thumbBase,
-              detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
-              phase: 'upload',
-            }),
-          onProgress: (value) =>
-            setProgress({
-              label: 'Uploading thumbnail',
-              value: Math.round(thumbBase + value * thumbWeight),
-              detail: `${Math.round(value * 100)}%`,
-              phase: 'upload',
-            }),
-        });
-        uploaded.push({ bucket: BUCKET_THUMBNAILS, path });
-        thumbUrl = publicStorageUrl(BUCKET_THUMBNAILS, path);
-        posterUrl = thumbUrl;
-        thumbPath = path;
+        if (TIGRIS_MODE) {
+          // Thumbnails (including auto-captured poster frames) also live in Tigris in this mode.
+          const result = await uploadFileToTigris({
+            projectId: id,
+            kind: 'thumbnail',
+            file: thumbToUpload,
+            signal,
+            onRetry: ({ attempt, retries, delay, error }) =>
+              setProgress({
+                label: 'Thumbnail upload interrupted — retrying',
+                value: thumbBase,
+                detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+                phase: 'upload',
+              }),
+            onProgress: ({ ratio }) =>
+              setProgress({
+                label: 'Uploading thumbnail',
+                value: Math.round(thumbBase + ratio * thumbWeight),
+                detail: `${Math.round(ratio * 100)}%`,
+                phase: 'upload',
+              }),
+          });
+          uploaded.push({ provider: 'tigris', kind: 'thumbnail', path: result.key });
+          thumbUrl = result.url;
+          posterUrl = result.url;
+          thumbPath = result.key;
+          thumbStorage = 'tigris';
+        } else {
+          const path = `${id}/${stamp}-${safeFileName(thumbToUpload.name || 'thumbnail.webp')}`;
+          await uploadToStorageWithRetry({
+            bucket: BUCKET_THUMBNAILS,
+            path,
+            file: thumbToUpload,
+            signal,
+            onRetry: ({ attempt, retries, delay, error }) =>
+              setProgress({
+                label: 'Thumbnail upload interrupted — retrying',
+                value: thumbBase,
+                detail: `${error?.message || 'Network error'} Retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…`,
+                phase: 'upload',
+              }),
+            onProgress: (value) =>
+              setProgress({
+                label: 'Uploading thumbnail',
+                value: Math.round(thumbBase + value * thumbWeight),
+                detail: `${Math.round(value * 100)}%`,
+                phase: 'upload',
+              }),
+          });
+          uploaded.push({ provider: 'supabase', kind: 'thumbnail', path });
+          thumbUrl = publicStorageUrl(BUCKET_THUMBNAILS, path);
+          posterUrl = thumbUrl;
+          thumbPath = path;
+          thumbStorage = 'supabase';
+        }
       }
 
       if (!posterUrl) posterUrl = thumbUrl;
@@ -782,12 +872,14 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       let saved;
       if (isEdit) {
         const reelsOrder = inReels ? project.reels_order ?? nextReelsOrder(items) : null;
-        // Keep the storage object paths in sync with the URLs so replaced files can be cleaned up
-        // now and the current files are removed when the project is deleted later.
+        // Keep the storage provider + object path in sync with the URLs so replaced files can be
+        // cleaned up now and the current files are removed when the project is deleted later.
         saved = await updateProjectRow(id, {
           ...fields,
           video_path: videoPath,
           thumbnail_path: thumbPath,
+          video_storage: videoStorage,
+          thumbnail_storage: thumbStorage,
           reels_order: reelsOrder,
         });
       } else {
@@ -798,16 +890,19 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
           reels_order: inReels ? nextReelsOrder(items) : null,
           video_path: videoPath,
           thumbnail_path: thumbPath,
+          video_storage: videoStorage,
+          thumbnail_storage: thumbStorage,
         });
       }
 
-      // The row now points at the new files: remove the replaced ones (best effort).
+      // The row now points at the new files: remove the replaced ones from whichever provider
+      // held them (best effort). Bundled media has no stored object and is never touched here.
       if (isEdit) {
         if (videoPath && project.video_path && project.video_path !== videoPath) {
-          removeStorageObjects(BUCKET_VIDEOS, [project.video_path]).catch(() => {});
+          removeMediaObject(project.video_storage || 'supabase', 'video', project.video_path).catch(() => {});
         }
         if (thumbPath && project.thumbnail_path && project.thumbnail_path !== thumbPath) {
-          removeStorageObjects(BUCKET_THUMBNAILS, [project.thumbnail_path]).catch(() => {});
+          removeMediaObject(project.thumbnail_storage || 'supabase', 'thumbnail', project.thumbnail_path).catch(() => {});
         }
       }
 
@@ -825,9 +920,9 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
           : null,
       });
     } catch (err) {
-      // Roll back files uploaded during this attempt so Storage does not collect orphans.
+      // Roll back files uploaded during this attempt so neither provider collects orphans.
       // On cancel we wait for the cleanup before telling the editor nothing was saved.
-      const rollbacks = uploaded.map((item) => removeStorageObjects(item.bucket, [item.path]).catch(() => {}));
+      const rollbacks = uploaded.map((item) => removeMediaObject(item.provider, item.kind, item.path).catch(() => {}));
       const wasCancelled = Boolean(err?.cancelled) || signal.aborted || err instanceof UploadCancelledError;
       if (wasCancelled) await Promise.allSettled(rollbacks);
       abortRef.current = null;
@@ -856,7 +951,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       compareBusy ||
       compressionBlocked ||
       planRejected ||
-      (videoFile && !chosenTargetBytes && !autoUnavailable),
+      (!TIGRIS_MODE && videoFile && !chosenTargetBytes && !autoUnavailable),
   );
 
   return (
@@ -927,8 +1022,18 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                     </span>
                     <strong>Drop a video here or choose a file</strong>
                     <span>
-                      MP4 (H.264) recommended · up to {MAX_SOURCE_VIDEO_MB} MB source · clips over {MAX_VIDEO_MB} MB
-                      are compressed automatically before upload · cover frame captured automatically
+                      {TIGRIS_MODE ? (
+                        <>
+                          MP4 (H.264), WebM or MOV · up to {MAX_VIDEO_MB} MB · uploaded directly to Tigris through the
+                          secure storage API (large clips upload in parts and can be resumed) · cover frame captured
+                          automatically
+                        </>
+                      ) : (
+                        <>
+                          MP4 (H.264) recommended · up to {MAX_SOURCE_VIDEO_MB} MB source · clips over {MAX_VIDEO_MB} MB
+                          are compressed automatically before upload · cover frame captured automatically
+                        </>
+                      )}
                     </span>
                   </div>
                 )}
@@ -964,7 +1069,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                   {orientation === 'portrait' ? '9:16 portrait' : '16:9 landscape'}
                 </p>
               )}
-              {videoFile && (
+              {videoFile && TIGRIS_MODE && (
+                <p className="adm-hint" data-testid="tigris-upload-note">
+                  <Check size={13} aria-hidden="true" /> “{videoFile.name}” ({formatBytes(videoFile.size)}) will be
+                  uploaded to Tigris as-is — no browser compression, so the original quality is kept. Files over 16 MB
+                  are split into parts automatically; if the connection drops, press Save again to resume from the last
+                  completed part.
+                </p>
+              )}
+              {videoFile && !TIGRIS_MODE && (
                 <div className="adm-compress" data-testid="compress-panel">
                   <div className="adm-compress__head">
                     <label className="adm-label" htmlFor="compress-target">
@@ -1265,18 +1378,19 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                 {storageInfo ? (
                   storageInfo.remainingBytes <= 0 ? (
                     <>
-                      Storage full: {formatBytes(storageInfo.usedBytes)} of {formatBytes(storageInfo.limitBytes)} used.
-                      Delete a project or an unused file before uploading.
+                      {TIGRIS_MODE ? 'Tigris storage' : 'Storage'} full: {formatBytes(storageInfo.usedBytes)} of{' '}
+                      {formatBytes(storageInfo.limitBytes)} used. Delete a project or an unused file before uploading.
                     </>
                   ) : (
                     <>
-                      Storage: {formatBytes(storageInfo.usedBytes)} of {formatBytes(storageInfo.limitBytes)} used ·{' '}
-                      {formatBytes(storageInfo.remainingBytes)} free.
+                      {TIGRIS_MODE ? 'Tigris storage' : 'Storage'}: {formatBytes(storageInfo.usedBytes)} of{' '}
+                      {formatBytes(storageInfo.limitBytes)} used · {formatBytes(storageInfo.remainingBytes)} free.
                     </>
                   )
                 ) : (
                   <>
-                    Storage allowance: {formatBytes(STORAGE_LIMIT_BYTES)} · checking current usage…
+                    {TIGRIS_MODE ? 'Tigris storage' : 'Storage'} allowance: {formatBytes(STORAGE_LIMIT_BYTES)} · checking
+                    current usage…
                   </>
                 )}
               </p>

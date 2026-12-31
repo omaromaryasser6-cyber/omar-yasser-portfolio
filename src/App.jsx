@@ -22,6 +22,7 @@ import Work from './sections/Work';
 import About from './sections/About';
 import Services from './sections/Services';
 import Contact from './sections/Contact';
+import ContactForm from './sections/ContactForm';
 
 function Experience() {
   const reduced = usePrefersReducedMotion();
@@ -92,6 +93,7 @@ function Experience() {
             <About />
             <Services />
             <Contact />
+            <ContactForm />
           </main>
 
           <Footer />

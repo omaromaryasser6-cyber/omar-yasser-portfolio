@@ -8,6 +8,10 @@ dist/
 .env
 .env.local
 .env.*.local
+# Backend (Edge Function) secrets — Supabase service-role key + Tigris access keys
+supabase/functions/.env
+supabase/.env
+supabase/.temp/
 
 # Logs & OS junk
 *.log

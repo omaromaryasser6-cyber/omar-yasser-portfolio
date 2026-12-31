@@ -50,6 +50,12 @@ jobs:
           VITE_MAX_IMAGE_MB: ${{ vars.VITE_MAX_IMAGE_MB }}
           VITE_MAX_SOURCE_VIDEO_MB: ${{ vars.VITE_MAX_SOURCE_VIDEO_MB }}
           VITE_STORAGE_LIMIT_MB: ${{ vars.VITE_STORAGE_LIMIT_MB }}
+          # Optional Tigris mode (Repository → Settings → Secrets and variables → Actions → Variables).
+          # Leave VITE_STORAGE_PROVIDER unset/`supabase` to keep the current Supabase Storage behaviour.
+          # NEVER add Tigris keys or the Supabase service-role key here: they belong to Supabase secrets.
+          VITE_STORAGE_PROVIDER: ${{ vars.VITE_STORAGE_PROVIDER }}
+          VITE_TIGRIS_API_URL: ${{ vars.VITE_TIGRIS_API_URL }}
+          VITE_TIGRIS_MAX_VIDEO_MB: ${{ vars.VITE_TIGRIS_MAX_VIDEO_MB }}
         run: npm run build
 
       - name: Validate SEO files and metadata

@@ -1,0 +1,11 @@
+# Supabase CLI configuration for the Omar Yasser Portfolio project.
+# Link this folder to the real project once:  supabase link --project-ref <PROJECT_REF>
+#
+# tigris-api verifies the caller itself (Supabase Auth user + public.admin_users),
+# so the gateway JWT check is disabled for this function only. Every action except
+# health still requires a valid admin session. See supabase/functions/tigris-api/index.ts.
+
+project_id = "omar-yasser-portfolio"
+
+[functions.tigris-api]
+verify_jwt = false

@@ -41,8 +41,13 @@ The site is a static multi-page app (`/` + `/admin/`): `dist/` can be deployed t
 - **لوحة «Selected Reels order» (جديدة):** ترتيب ريلز الواجهة بمسودة محلية + **Save Order** صريح، بالسحب والإفلات أو الأسهم ↑ ↓ مع أرقام ترتيب `01..09` وصور مصغّرة، وزر **Reset Order** لإلغاء المسودة. لا شيء يُكتب في قاعدة البيانات قبل الحفظ، وأثناء الحفظ يُعطَّل الزر وتُقفل الصفوف وتُتجاهل الضغطات المكررة، وعند الفشل تبقى المسودة مع رسالة خطأ. تعيد استخدام عمود `reels_order` ودالة `reorder_projects` الموجودين دون أي تعديل على قاعدة البيانات. (التفاصيل في `ADMIN_SETUP.ar.md`.)
 - **إبقاء Supabase نشطًا (Keep-Alive):** ملف `.github/workflows/supabase-keep-alive.yml` يرسل طلب قراءة صغيرًا يوميًا (cron + تشغيل يدوي) بمفتاح anon/publishable فقط لتقليل احتمال إيقاف المشروع المجاني بسبب الخمول — التفاصيل والحدود في [`SUPABASE_KEEP_ALIVE_SETUP.md`](./SUPABASE_KEEP_ALIVE_SETUP.md).
 - **لوحة Storage في لوحة التحكم:** إجمالي المستخدَم من الحد المسموح (`VITE_STORAGE_LIMIT_MB`، افتراضيًا 1000MB تحت سقف الخطة المجانية 1GB)، عدد الفيديوهات، المساحة الحرة، حجم الصور المصغّرة، حجم كل فيديو وتاريخه والمشروع المرتبط به، معاينة أي ملف، وحذف الملفات غير المرتبطة بأي مشروع. **الرفع يُمنع قبل بدايته** برسالة واضحة إذا كان سيتجاوز الحد المسموح، مع تحذير عند بلوغ 90% منه. مساحة التخزين الفعلية المستخدمة حاليًا في مشروع Supabase الحقيقي ظاهرة في اللوحة.
+- **قسم «تواصل معي» للزوار (جديد):** نموذج تواصل احترافي في آخر الموقع (الاسم + بريد اختياري + موضوع اختياري + الرسالة) يحفظ الرسائل في جدول `contact_messages` داخل Supabase عبر دالة `submit_contact_message` المحمية (SECURITY DEFINER) — الزائر لا يملك أي صلاحية قراءة، فلا يستطيع رؤية رسائل غيره. حماية من السبام: حقل مصيدة مخفي (honeypot)، حد أدنى لزمن الملء، حد لمعدل الإرسال (5 رسائل/10 دقائق ورسالة واحدة كل 15 ثانية لكل IP)، ومنع التكرار خلال دقيقتين.
+- **صندوق «Customer messages» في لوحة التحكم (جديد):** لوحة إنجليزية بالكامل تعرض رسائل الزوار من الأحدث للأقدم مع شارة عدد غير المقروء في الشريط العلوي وإشعار فوري (Supabase Realtime + فحص احتياطي كل 20 ثانية)، فتح الرسالة يعلّمها كمقروءة، تبديل مقروء/غير مقروء، حذف بتأكيد، بحث، فلترة (الكل/غير مقروء/مقروء)، وزر اختياري لصوت الإشعار.
+- **تخزين الفيديو على Tigris (اختياري عبر `VITE_STORAGE_PROVIDER=tigris`):** الفيديوهات والصور المصغّرة الجديدة تُرفع مباشرة إلى Tigris (S3-compatible) عبر Edge Function آمنة باسم `tigris-api` تحتفظ بمفاتيح Tigris و`service_role` في Supabase Secrets فقط. تدعم الرفع المجزّأ (multipart) للملفات الكبيرة حتى 500 MB (قابل للضبط)، الاستكمال بعد انقطاع الاتصال، نسبة تقدّم حقيقية، معاينة وبث عبر HTTP Range، ولوحة Storage تعرض المستخدَم والعدد وحجم كل فيديو ومساحة الحرة ونقل الفيديوهات القديمة من Supabase إلى Tigris مع إمكانية التراجع (Rollback) دون حذف الأصل. الوضع الافتراضي `supabase` يظل كما هو حتى تفعيل Tigris.
 - الموقع العام يقرأ المشاريع **المنشورة** فقط من قاعدة البيانات؛ المشروع المنشور يظهر تلقائيًا، وإذا لم تُضبط متغيرات Supabase يعمل الموقع ببياناته المضمّنة (18 مشروعًا) وتُظهر `/admin/` خطوات الإعداد.
 - النشر على GitHub Pages جاهز عبر `.github/workflows/deploy.yml`.
+
+📗 **دليل Tigris + Supabase (تشغيل الـ SQL الجديد، إعداد bucket و CORS في Tigris، متغيرات البيئة وأماكنها، نشر Edge Function، نقل الفيديوهات القديمة، الحدود المجانية، واستكشاف الأخطاء):** [`TIGRIS_SUPABASE_SETUP.ar.md`](./TIGRIS_SUPABASE_SETUP.ar.md)
 
 📘 **الدليل الكامل خطوة بخطوة (إنشاء مشروع Supabase، تشغيل SQL، إنشاء حساب الأدمن، متغيرات البيئة، النشر، الاستخدام، الأمان، واستكشاف الأخطاء):** [`ADMIN_SETUP.ar.md`](./ADMIN_SETUP.ar.md)
 
@@ -187,12 +192,16 @@ The public portfolio is a **single indexable page** (`https://omaromaryasser6-cy
 ├─ src/lib/                 supabase.js · projectMapper.js · media.js   live data layer
 ├─ supabase/
 │  ├─ schema.sql            tables, RLS policies, reorder RPC, storage buckets
-│  └─ seed.sql              the 18 bundled projects (generated)
+│  ├─ seed.sql              the 18 bundled projects (generated)
+│  ├─ config.toml           Edge Function config (tigris-api: verify_jwt = false, admin verified inside)
+│  ├─ migrations/20261231_tigris_storage_and_contact_messages.sql   additive migration (contact_messages + RPC + storage provider columns + migration tracking)
+│  └─ functions/tigris-api/ Edge Function (Deno): SigV4 presign + presigned uploads/multipart + usage + legacy migrate/rollback
 ├─ .github/workflows/
-│  ├─ deploy.yml            build + deploy to GitHub Pages (untouched by the upgrade)
+│  ├─ deploy.yml            build + deploy to GitHub Pages (optional Tigris build vars)
 │  └─ supabase-keep-alive.yml  daily read-only GET (cron + workflow_dispatch) to keep the free Supabase project active
-├─ .env.example             VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY (+ optional upload/storage limits)
+├─ .env.example             frontend VITE_* vars + backend secret NAMES (TIGRIS_*, SUPABASE_*)
 ├─ ADMIN_SETUP.ar.md        دليل لوحة التحكم وإعداد Supabase (بالعربية)
+├─ TIGRIS_SUPABASE_SETUP.ar.md  دليل إعداد Tigris + Supabase + نشر Edge Function + النقل والتراجع (بالعربية)
 ├─ SUPABASE_KEEP_ALIVE_SETUP.md  إعداد واختبار Keep-Alive + سياسة الخمول الرسمية من Supabase (عربي/إنجليزي)
 ├─ index.html
 ├─ package.json · vite.config.js
