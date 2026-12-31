@@ -122,6 +122,7 @@ interface AppConfig {
   supabaseMissing: string[];
   publicBase: string;
   usePresignedDownloads: boolean;
+  mediaProxy: boolean;
   downloadTtl: number;
   uploadTtl: number;
   maxVideoBytes: number;
@@ -173,6 +174,10 @@ function getConfig(): AppConfig {
     supabaseMissing,
     publicBase,
     usePresignedDownloads: /^(1|true|yes)$/i.test(env('TIGRIS_USE_PRESIGNED_DOWNLOADS')),
+    // Private buckets cannot serve permanent public URLs. When this is on, stored
+    // media URLs point at this function's stable /media endpoint, which redirects
+    // to a short-lived presigned GET (so DB links never expire).
+    mediaProxy: /^(1|true|yes)$/i.test(env('TIGRIS_PUBLIC_MEDIA_PROXY')),
     downloadTtl: Math.min(7776000, Math.max(60, Math.floor(numberEnv('TIGRIS_DOWNLOAD_TTL_SECONDS', 7 * 24 * 3600)))),
     uploadTtl: Math.min(604800, Math.max(60, Math.floor(numberEnv('TIGRIS_UPLOAD_URL_TTL_SECONDS', 900)))),
     maxVideoBytes: Math.round(maxVideoMb * MB),
@@ -190,10 +195,49 @@ function assertReady(cfg: AppConfig): void {
 }
 
 async function objectUrl(cfg: AppConfig, key: string): Promise<string> {
+  if (cfg.mediaProxy) {
+    // Permanent, bucket-private-safe URL. The /media route signs a fresh GET on demand.
+    return `${cfg.supabaseUrl}/functions/v1/${SERVICE}/media?key=${encodeURIComponent(key)}`;
+  }
   if (cfg.usePresignedDownloads) {
     return presignUrl(cfg.s3, `/${key}`, { method: 'GET', expiresIn: cfg.downloadTtl });
   }
   return `${cfg.publicBase}/${encodeKeyPath(key)}`;
+}
+
+/** Public playback endpoint: stable function URL -> short-lived signed Tigris GET. */
+function mediaKeyFromUrl(url: URL): string {
+  let key = url.searchParams.get('key') || url.searchParams.get('media') || '';
+  if (!key) {
+    const match = url.pathname.match(/\/media\/(.+)$/);
+    if (match) key = decodeURIComponent(match[1]);
+  }
+  key = String(key).trim();
+  if (!key) throw new HttpError(400, 'Missing media key.', 'invalid_key');
+  if (key.startsWith('/') || key.includes('\\') || key.includes('..') || /[\u0000-\u001f]/.test(key)) {
+    throw new HttpError(400, 'Invalid media key.', 'invalid_key');
+  }
+  if (!key.startsWith(VIDEO_PREFIX) && !key.startsWith(THUMB_PREFIX)) {
+    throw new HttpError(403, 'This key is not publicly readable.', 'invalid_key');
+  }
+  if (!KEY_RE.test(key)) throw new HttpError(400, 'Invalid media key.', 'invalid_key');
+  return key;
+}
+
+async function actionMedia(cfg: AppConfig, url: URL, corsHeaders: Record<string, string>): Promise<Response> {
+  assertReady(cfg);
+  const key = mediaKeyFromUrl(url);
+  // The redirect target is short-lived; browsers re-request the stable /media URL
+  // on every fresh page load, so stored links keep working indefinitely.
+  const location = await presignUrl(cfg.s3, `/${key}`, { method: 'GET', expiresIn: 3600 });
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      'Cache-Control': 'no-store',
+      ...corsHeaders,
+    },
+  });
 }
 
 /* -------------------------------------------------------------- supabase */
@@ -974,7 +1018,7 @@ async function actionHealth(cfg: AppConfig): Promise<any> {
       maxImageMb: Math.round(cfg.maxImageBytes / MB),
       multipartThresholdMb: Math.round(cfg.multipartThreshold / MB),
       partSizeMb: Math.round(cfg.partSize / MB),
-      downloadMode: cfg.usePresignedDownloads ? 'presigned' : 'public-bucket',
+      downloadMode: cfg.mediaProxy ? 'media-proxy' : cfg.usePresignedDownloads ? 'presigned' : 'public-bucket',
     },
   };
 }
@@ -995,6 +1039,13 @@ export async function handler(req: Request): Promise<Response> {
     const queryAction = url.searchParams.get('action') || '';
 
     if (req.method === 'GET') {
+      const isMediaRoute =
+        queryAction === 'media' ||
+        url.searchParams.has('media') ||
+        /(^|\/)media(\/|$)/.test(url.pathname);
+      if (isMediaRoute) {
+        return await actionMedia(cfg, url, headers);
+      }
       if (queryAction === 'health' || queryAction === '') return json(await actionHealth(cfg), 200, headers);
       throw new HttpError(405, 'Use POST for storage actions.', 'method_not_allowed');
     }
