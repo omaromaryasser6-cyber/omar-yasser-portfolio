@@ -526,176 +526,279 @@ export default function RobotCompanion({ ready = true }) {
           focusable="false"
         >
           <defs>
-            <linearGradient id="rbShell" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id="rbChrome" x1="0.1" y1="0" x2="0.9" y2="1">
               <stop offset="0" stopColor="#ffffff" />
-              <stop offset="0.5" stopColor="#e6edf5" />
-              <stop offset="1" stopColor="#a9b8ca" />
+              <stop offset="0.28" stopColor="#e3edf6" />
+              <stop offset="0.55" stopColor="#9fb3c8" />
+              <stop offset="0.74" stopColor="#d5e2ee" />
+              <stop offset="1" stopColor="#6f839b" />
             </linearGradient>
             <linearGradient id="rbSilver" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#d3deea" />
-              <stop offset="0.55" stopColor="#9aaabd" />
-              <stop offset="1" stopColor="#63738a" />
+              <stop offset="0" stopColor="#dbe6f1" />
+              <stop offset="0.5" stopColor="#93a7bd" />
+              <stop offset="1" stopColor="#4f6379" />
+            </linearGradient>
+            <linearGradient id="rbPlate" x1="0.2" y1="0" x2="0.8" y2="1">
+              <stop offset="0" stopColor="#f6fafd" />
+              <stop offset="0.4" stopColor="#c8d6e4" />
+              <stop offset="0.72" stopColor="#8ba0b8" />
+              <stop offset="1" stopColor="#5d7289" />
             </linearGradient>
             <linearGradient id="rbDark" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#12233c" />
-              <stop offset="1" stopColor="#040912" />
+              <stop offset="0" stopColor="#1d3049" />
+              <stop offset="0.55" stopColor="#0c1727" />
+              <stop offset="1" stopColor="#03070e" />
             </linearGradient>
             <linearGradient id="rbVisor" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#0d2038" />
-              <stop offset="1" stopColor="#03070f" />
+              <stop offset="0" stopColor="#122033" />
+              <stop offset="1" stopColor="#04090f" />
             </linearGradient>
-            <radialGradient id="rbEye" cx="50%" cy="45%" r="60%">
+            <radialGradient id="rbEye" cx="50%" cy="42%" r="62%">
               <stop offset="0" stopColor="#ffffff" />
-              <stop offset="0.35" stopColor="#9fe8ff" />
-              <stop offset="0.75" stopColor="#3a9bff" />
-              <stop offset="1" stopColor="#0b3c9c" />
+              <stop offset="0.3" stopColor="#b8f3ff" />
+              <stop offset="0.68" stopColor="#39abff" />
+              <stop offset="1" stopColor="#0a3fa6" />
             </radialGradient>
             <radialGradient id="rbCore" cx="50%" cy="45%" r="60%">
-              <stop offset="0" stopColor="#e8fbff" />
-              <stop offset="0.45" stopColor="#4fc0ff" />
+              <stop offset="0" stopColor="#f0fdff" />
+              <stop offset="0.45" stopColor="#56c8ff" />
               <stop offset="1" stopColor="#0b3a9c" />
             </radialGradient>
             <radialGradient id="rbHalo" cx="50%" cy="50%" r="50%">
-              <stop offset="0" stopColor="#6fd6ff" stopOpacity="0.55" />
+              <stop offset="0" stopColor="#6fd6ff" stopOpacity="0.5" />
               <stop offset="1" stopColor="#6fd6ff" stopOpacity="0" />
             </radialGradient>
-            <filter id="rbGlow" x="-80%" y="-80%" width="260%" height="260%">
+            <filter id="rbGlow" x="-90%" y="-90%" width="280%" height="280%">
               <feGaussianBlur stdDeviation="2.2" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
                 <feMergeNode in="SourceGraphic" />
               </feMerge>
             </filter>
+            <clipPath id="rbEyeClipL">
+              <circle cx="88.5" cy="64" r="7.9" />
+            </clipPath>
+            <clipPath id="rbEyeClipR">
+              <circle cx="111.5" cy="64" r="7.9" />
+            </clipPath>
           </defs>
 
           {/* soft ground shadow */}
-          <ellipse className="robot__shadow" cx="100" cy="253" rx="52" ry="8" />
+          <ellipse className="robot__shadow" cx="100" cy="257" rx="46" ry="6.5" />
 
           {/* energy aura behind the shell */}
-          <circle className="robot__halo" cx="100" cy="132" r="96" fill="url(#rbHalo)" />
+          <circle className="robot__halo" cx="100" cy="130" r="98" fill="url(#rbHalo)" />
 
-          {/* legs */}
+          {/* legs — chrome thigh, dark knee joint with silver cap, shin guard, boot */}
           <g ref={legLRef} data-part="legL" className="robot__part">
-            <rect x="75" y="176" width="18" height="31" rx="8" fill="url(#rbSilver)" />
-            <circle cx="84" cy="206" r="6.4" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.45" strokeWidth="1" />
-            <circle cx="84" cy="206" r="2" fill="#8fe3ff" opacity="0.8" />
-            <rect x="76" y="207" width="16" height="29" rx="7" fill="url(#rbShell)" />
-            <rect x="68" y="231" width="34" height="14" rx="6.5" fill="url(#rbShell)" stroke="#b9c8da" strokeWidth="0.8" />
-            <rect x="72" y="241" width="26" height="2.4" rx="1.2" fill="#132339" opacity="0.45" />
+            <circle cx="83" cy="184" r="6.6" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.8" />
+            <path d="M74 184 Q72 196 75 208 L91 208 Q93 196 91 184 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M78 188 L77 204" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
+            <path d="M88 188 L89 204" stroke="#41546a" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+            <circle cx="83" cy="211" r="6.8" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.4" strokeWidth="0.9" />
+            <rect x="76.5" y="206" width="13" height="9.5" rx="3.8" fill="url(#rbSilver)" stroke="#e2ecf5" strokeWidth="0.7" />
+            <circle cx="83" cy="211" r="1.4" fill="#8fe3ff" />
+            <path d="M76.5 216.5 L89.5 216.5 L88 238 L78 238 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M83 219 L83 235" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.5" />
+            <path d="M79 224 L80.5 230" stroke="#7fdcff" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+            <rect x="79" y="236" width="8" height="5.5" rx="2" fill="url(#rbDark)" />
+            <path d="M72 247 Q72 240.5 80 240.5 L88 240.5 Q92 241.5 93 247 L93 250 Q84 252 72 250 Z" fill="url(#rbSilver)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <rect x="71" y="248.6" width="23" height="3.2" rx="1.6" fill="#050a12" />
+            <circle cx="88" cy="243.5" r="1.2" fill="#8fe6ff" opacity="0.9" />
           </g>
           <g ref={legRRef} data-part="legR" className="robot__part">
-            <rect x="107" y="176" width="18" height="31" rx="8" fill="url(#rbSilver)" />
-            <circle cx="116" cy="206" r="6.4" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.45" strokeWidth="1" />
-            <circle cx="116" cy="206" r="2" fill="#8fe3ff" opacity="0.8" />
-            <rect x="108" y="207" width="16" height="29" rx="7" fill="url(#rbShell)" />
-            <rect x="98" y="231" width="34" height="14" rx="6.5" fill="url(#rbShell)" stroke="#b9c8da" strokeWidth="0.8" />
-            <rect x="102" y="241" width="26" height="2.4" rx="1.2" fill="#132339" opacity="0.45" />
+            <circle cx="117" cy="184" r="6.6" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.8" />
+            <path d="M126 184 Q128 196 125 208 L109 208 Q107 196 109 184 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M122 188 L123 204" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.55" />
+            <path d="M112 188 L111 204" stroke="#41546a" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+            <circle cx="117" cy="211" r="6.8" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.4" strokeWidth="0.9" />
+            <rect x="110.5" y="206" width="13" height="9.5" rx="3.8" fill="url(#rbSilver)" stroke="#e2ecf5" strokeWidth="0.7" />
+            <circle cx="117" cy="211" r="1.4" fill="#8fe3ff" />
+            <path d="M123.5 216.5 L110.5 216.5 L112 238 L122 238 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M117 219 L117 235" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.5" />
+            <path d="M121 224 L119.5 230" stroke="#7fdcff" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+            <rect x="113" y="236" width="8" height="5.5" rx="2" fill="url(#rbDark)" />
+            <path d="M128 247 Q128 240.5 120 240.5 L112 240.5 Q108 241.5 107 247 L107 250 Q116 252 128 250 Z" fill="url(#rbSilver)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <rect x="106" y="248.6" width="23" height="3.2" rx="1.6" fill="#050a12" />
+            <circle cx="112" cy="243.5" r="1.2" fill="#8fe6ff" opacity="0.9" />
           </g>
 
-          {/* hips */}
+          {/* pelvis — silver armour plates with a dark belt and centre plate */}
           <g ref={hipsRef} data-part="hips" className="robot__part">
-            <rect x="78" y="163" width="44" height="18" rx="9" fill="url(#rbSilver)" />
-            <rect x="94" y="167" width="12" height="10" rx="4" fill="url(#rbDark)" />
-            <circle cx="100" cy="172" r="2.2" fill="#7fd8ff" opacity="0.9" />
+            <path d="M80 170 L120 170 L121 182 Q113 190 108 190 L92 190 Q87 190 79 182 Z" fill="url(#rbSilver)" stroke="#d6e2ee" strokeWidth="0.8" />
+            <rect x="82" y="165.5" width="36" height="8" rx="4" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.35" strokeWidth="0.8" />
+            <rect x="94" y="166" width="12" height="7" rx="2.2" fill="url(#rbSilver)" />
+            <circle cx="100" cy="169.5" r="1.5" fill="#8fe6ff" />
+            <path d="M96 177 L104 177 L103 190 L97 190 Z" fill="url(#rbDark)" />
+            <circle cx="100" cy="183.5" r="1.5" fill="#8fe6ff" opacity="0.9" />
           </g>
 
-          {/* arms (upper) */}
+          {/* torso — sculpted silver chest plate, dark centre panel, cyan core + side slashes */}
+          <g ref={torsoRef} data-part="torso" className="robot__part">
+            <path d="M84 90 L116 90 L120 102 L80 102 Z" fill="url(#rbDark)" />
+            <rect x="86" y="152" width="28" height="18" rx="6" fill="url(#rbDark)" />
+            <path d="M88 158 H112 M88 163 H112" stroke="#8ea4bb" strokeWidth="1" opacity="0.5" strokeLinecap="round" />
+            <path d="M78 100 Q100 92 122 100 L129 116 Q131 136 122 152 L114 164 Q100 170 86 164 L78 152 Q69 136 71 116 Z" fill="url(#rbPlate)" stroke="#dbe6f1" strokeWidth="1" />
+            <path d="M78 104 Q85 99 95 99 L92 114 Q83 114 75 117 Z" fill="#ffffff" opacity="0.55" />
+            <path d="M122 104 Q115 99 105 99 L108 114 Q117 114 125 117 Z" fill="#ffffff" opacity="0.45" />
+            <path d="M92 106 L108 106 Q111 106 111 109 L112 138 Q112 144 107 144 L93 144 Q88 144 88 138 L89 109 Q89 106 92 106 Z" fill="url(#rbVisor)" stroke="#6fb9ff" strokeOpacity="0.45" strokeWidth="1" />
+            <rect className="robot__core-glow" x="89" y="116" width="22" height="12" rx="6" fill="#4fb8ff" opacity="0.4" filter="url(#rbGlow)" />
+            {/* recessed chest slot with a horizontal cyan light (like the reference robot) */}
+            <rect x="91.5" y="115.5" width="17" height="11" rx="3.2" fill="#04090f" stroke="#5aa9ff" strokeOpacity="0.6" strokeWidth="0.9" />
+            <rect className="robot__core" x="94" y="119.8" width="12" height="3.4" rx="1.7" fill="url(#rbCore)" />
+            <rect x="96.8" y="120.9" width="3.6" height="1.2" rx="0.6" fill="#ffffff" opacity="0.8" />
+            <path d="M93 131.5 H107 M95 135.5 H105" stroke="#5fa9e8" strokeWidth="1.1" strokeLinecap="round" opacity="0.65" />
+            <path d="M77 135 Q81 131 84 128" stroke="#66dcff" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+            <path d="M123 135 Q119 131 116 128" stroke="#66dcff" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+            <path d="M80 142 Q83 140 85 138" stroke="#66dcff" strokeWidth="1.2" strokeLinecap="round" fill="none" opacity="0.7" />
+            <path d="M120 142 Q117 140 115 138" stroke="#66dcff" strokeWidth="1.2" strokeLinecap="round" fill="none" opacity="0.7" />
+            <circle cx="84" cy="108" r="1.3" fill="#8fe6ff" />
+            <circle cx="116" cy="108" r="1.3" fill="#8fe6ff" />
+            <path d="M85 156 Q100 161 115 156" stroke="#9fb3c9" strokeWidth="1.3" strokeLinecap="round" opacity="0.6" fill="none" />
+          </g>
+
+          {/* arms — rounded shoulder pauldrons, dark joints, chrome upper-arm plates */}
           <g ref={armLRef} data-part="armL" className="robot__part">
-            <circle cx="68" cy="103" r="11.5" fill="url(#rbSilver)" />
-            <circle cx="68" cy="103" r="5" fill="url(#rbDark)" stroke="#8fd3ff" strokeOpacity="0.5" strokeWidth="1" />
-            <rect x="57" y="104" width="19" height="37" rx="9" fill="url(#rbShell)" stroke="#b8c7d8" strokeWidth="0.8" />
-            <rect x="60" y="112" width="4" height="18" rx="2" fill="#ffffff" opacity="0.45" />
+            <path d="M52 99 Q62 91 74 97 Q78 105 74 115 Q66 120 58 116 Q50 108 52 99 Z" fill="url(#rbChrome)" stroke="#e3edf6" strokeWidth="0.9" />
+            <path d="M55 101 Q62 96 70 99" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.7" fill="none" />
+            <path d="M54 114 L66 118 L60 147 L48 143 Z" fill="url(#rbDark)" />
+            <path d="M54 113 Q51 128 47.5 142 L53.5 144.5 Q57.5 130 60 116 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.6" />
+            <circle cx="62" cy="111" r="5.4" fill="url(#rbDark)" stroke="#8fd3ff" strokeOpacity="0.5" strokeWidth="1" />
+            <circle cx="62" cy="111" r="1.6" fill="#8fe6ff" opacity="0.85" />
           </g>
           <g ref={armRRef} data-part="armR" className="robot__part">
-            <circle cx="132" cy="103" r="11.5" fill="url(#rbSilver)" />
-            <circle cx="132" cy="103" r="5" fill="url(#rbDark)" stroke="#8fd3ff" strokeOpacity="0.5" strokeWidth="1" />
-            <rect x="124" y="104" width="19" height="37" rx="9" fill="url(#rbShell)" stroke="#b8c7d8" strokeWidth="0.8" />
-            <rect x="136" y="112" width="4" height="18" rx="2" fill="#ffffff" opacity="0.45" />
+            <path d="M148 99 Q138 91 126 97 Q122 105 126 115 Q134 120 142 116 Q150 108 148 99 Z" fill="url(#rbChrome)" stroke="#e3edf6" strokeWidth="0.9" />
+            <path d="M145 101 Q138 96 130 99" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.7" fill="none" />
+            <path d="M146 114 L134 118 L140 147 L152 143 Z" fill="url(#rbDark)" />
+            <path d="M146 113 Q149 128 152.5 142 L146.5 144.5 Q142.5 130 140 116 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.6" />
+            <circle cx="138" cy="111" r="5.4" fill="url(#rbDark)" stroke="#8fd3ff" strokeOpacity="0.5" strokeWidth="1" />
+            <circle cx="138" cy="111" r="1.6" fill="#8fe6ff" opacity="0.85" />
           </g>
+
+          {/* forearms + articulated hands (silver fingers, cyan fingertips) */}
           <g ref={foreLRef} data-part="foreL" className="robot__part">
-            <rect x="59" y="133" width="15" height="31" rx="7.5" fill="url(#rbSilver)" />
-            <circle cx="66.5" cy="168" r="9" fill="url(#rbShell)" stroke="#b8c7d8" strokeWidth="0.8" />
-            <rect x="62" y="141" width="3" height="14" rx="1.5" fill="#e9f7ff" opacity="0.55" />
+            <circle cx="48" cy="146" r="6.2" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.45" strokeWidth="0.9" />
+            <path d="M41 148 L55 151.5 L49 178 L37 175.5 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M43.5 152 L40 174" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.55" />
+            <path d="M50.5 155 L47 172" stroke="#42566c" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+            <circle cx="42.5" cy="177" r="4.2" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.7" />
+            <rect x="36.5" y="178" width="12.5" height="9.5" rx="3" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.6" />
+            <rect x="37.2" y="186.5" width="2.4" height="9.2" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="40.1" y="186.5" width="2.4" height="10.6" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="43" y="186.5" width="2.4" height="10.2" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="45.9" y="186.5" width="2.4" height="8.4" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="33.4" y="181" width="3" height="7.2" rx="1.5" fill="url(#rbSilver)" transform="rotate(-20 34.9 184.6)" />
+            <circle cx="44.2" cy="195.2" r="1.1" fill="#8fe6ff" />
+            <circle cx="47.1" cy="193.6" r="1.1" fill="#8fe6ff" />
           </g>
           <g ref={foreRRef} data-part="foreR" className="robot__part">
-            <rect x="126" y="133" width="15" height="31" rx="7.5" fill="url(#rbSilver)" />
-            <circle cx="133.5" cy="168" r="9" fill="url(#rbShell)" stroke="#b8c7d8" strokeWidth="0.8" />
-            <rect x="135" y="141" width="3" height="14" rx="1.5" fill="#e9f7ff" opacity="0.55" />
+            <circle cx="152" cy="146" r="6.2" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.45" strokeWidth="0.9" />
+            <path d="M159 148 L145 151.5 L151 178 L163 175.5 Z" fill="url(#rbChrome)" stroke="#dbe6f1" strokeWidth="0.8" />
+            <path d="M156.5 152 L160 174" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" opacity="0.55" />
+            <path d="M149.5 155 L153 172" stroke="#42566c" strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+            <circle cx="157.5" cy="177" r="4.2" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.7" />
+            <rect x="151" y="178" width="12.5" height="9.5" rx="3" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.6" />
+            <rect x="152.2" y="186.5" width="2.4" height="8.4" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="155.1" y="186.5" width="2.4" height="10.2" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="158" y="186.5" width="2.4" height="10.6" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="160.9" y="186.5" width="2.4" height="9.2" rx="1.2" fill="url(#rbSilver)" />
+            <rect x="163.6" y="181" width="3" height="7.2" rx="1.5" fill="url(#rbSilver)" transform="rotate(20 165.1 184.6)" />
+            <circle cx="155.8" cy="195.2" r="1.1" fill="#8fe6ff" />
+            <circle cx="158.7" cy="193.6" r="1.1" fill="#8fe6ff" />
           </g>
 
-          {/* torso */}
-          <g ref={torsoRef} data-part="torso" className="robot__part">
-            <rect x="94" y="83" width="12" height="13" rx="4" fill="url(#rbDark)" />
-            <path
-              d="M80 93 Q100 86 120 93 L128 112 Q130 148 119 165 Q100 172 81 165 Q70 148 72 112 Z"
-              fill="url(#rbShell)"
-              stroke="#c2d0df"
-              strokeWidth="0.9"
-            />
-            <path d="M79 95 Q90 91 96 90 L88 100 L77 103 Z" fill="#ffffff" opacity="0.55" />
-            <rect x="83" y="105" width="34" height="36" rx="13" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.35" strokeWidth="1" />
-            <circle className="robot__core-glow" cx="100" cy="123" r="16" fill="#4fb8ff" opacity="0.28" filter="url(#rbGlow)" />
-            <circle className="robot__core" cx="100" cy="123" r="10.5" fill="url(#rbCore)" stroke="#aee9ff" strokeWidth="1" />
-            <circle cx="100" cy="123" r="4" fill="#ffffff" opacity="0.7" />
-            <path d="M86 153 H114" stroke="#9fb3c9" strokeWidth="1.6" strokeLinecap="round" opacity="0.6" />
-            <circle cx="79" cy="113" r="1.5" fill="#7fd8ff" />
-            <circle cx="121" cy="113" r="1.5" fill="#7fd8ff" />
-          </g>
-
-          {/* head */}
+          {/* head — silver helmet, twin ball-tipped antennae, ear discs, dark face plate, big cyan eyes */}
           <g ref={headRef} data-part="head" className="robot__part">
-            <line x1="100" y1="47" x2="100" y2="35" stroke="#9fb3c9" strokeWidth="2.4" strokeLinecap="round" />
-            <circle className="robot__antenna" cx="100" cy="31" r="5" fill="url(#rbEye)" filter="url(#rbGlow)" />
-            <rect x="51" y="55" width="11" height="25" rx="5.5" fill="url(#rbSilver)" />
-            <rect x="138" y="55" width="11" height="25" rx="5.5" fill="url(#rbSilver)" />
-            <rect x="56" y="40" width="88" height="68" rx="31" fill="url(#rbShell)" stroke="#c8d5e4" strokeWidth="1" />
-            <path d="M66 52 Q84 42 108 43" stroke="#ffffff" strokeWidth="4" strokeLinecap="round" opacity="0.65" fill="none" />
-            <rect x="67" y="51" width="66" height="37" rx="18.5" fill="url(#rbVisor)" stroke="#7db7ff" strokeOpacity="0.4" strokeWidth="1.2" />
-            <path d="M76 57 Q90 53 106 54" stroke="#bfe9ff" strokeOpacity="0.35" strokeWidth="2" strokeLinecap="round" fill="none" />
+            <path d="M79 56 L72.5 20" stroke="url(#rbSilver)" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+            <path d="M121 56 L127.5 20" stroke="url(#rbSilver)" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+            <circle cx="79" cy="56" r="2.6" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.6" />
+            <circle cx="121" cy="56" r="2.6" fill="url(#rbDark)" stroke="#8aa0b8" strokeWidth="0.6" />
+            <circle className="robot__antenna" cx="72.3" cy="17.5" r="4" fill="url(#rbChrome)" stroke="#e8f1f8" strokeWidth="0.8" />
+            <circle className="robot__antenna" cx="127.7" cy="17.5" r="4" fill="url(#rbChrome)" stroke="#e8f1f8" strokeWidth="0.8" />
+            <circle cx="71.2" cy="16.3" r="1.2" fill="#9fe8ff" />
+            <circle cx="126.6" cy="16.3" r="1.2" fill="#9fe8ff" />
+
+            {/* neck */}
+            <rect x="92" y="83" width="16" height="14" rx="5" fill="url(#rbDark)" />
+            <path d="M93 88.5 H107 M93.5 93 H106.5" stroke="#8ea4bb" strokeWidth="0.9" opacity="0.55" strokeLinecap="round" />
+
+            {/* ear discs */}
+            <circle cx="73" cy="65" r="8.6" fill="url(#rbSilver)" stroke="#e8f1f8" strokeWidth="0.9" />
+            <circle cx="73" cy="65" r="4.6" fill="url(#rbDark)" stroke="#6fd6ff" strokeOpacity="0.6" strokeWidth="0.9" />
+            <circle cx="73" cy="65" r="1.5" fill="#8fe6ff" />
+            <circle cx="127" cy="65" r="8.6" fill="url(#rbSilver)" stroke="#e8f1f8" strokeWidth="0.9" />
+            <circle cx="127" cy="65" r="4.6" fill="url(#rbDark)" stroke="#6fd6ff" strokeOpacity="0.6" strokeWidth="0.9" />
+            <circle cx="127" cy="65" r="1.5" fill="#8fe6ff" />
+
+            {/* helmet dome */}
+            <path d="M100 35.5 C116 35.5 127 46 128 61 C129 75 124.5 85 115 89.5 L85 89.5 C75.5 85 71 75 72 61 C73 46 84 35.5 100 35.5 Z" fill="url(#rbChrome)" stroke="#e8f1f8" strokeWidth="1" />
+            <path d="M81 51 Q88 41.5 100 40" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.75" fill="none" />
+
+            {/* dark face plate */}
+            <path d="M83 53 Q86 48 100 48 Q114 48 117 53 Q121 60 120.5 71 Q120 81 115 86.5 Q109 89.5 100 89.5 Q91 89.5 85 86.5 Q80 81 79.5 71 Q79 60 83 53 Z" fill="url(#rbPlate)" stroke="#aebfd2" strokeOpacity="0.9" strokeWidth="0.9" />
+            <path d="M84 56 Q88 50.5 100 50.5 Q112 50.5 116 56" stroke="#ffffff" strokeWidth="1.3" strokeLinecap="round" opacity="0.6" fill="none" />
+
+            {/* forehead module with cyan light */}
+            <rect x="91" y="39.5" width="18" height="6" rx="3" fill="url(#rbDark)" stroke="#6fc4ff" strokeOpacity="0.6" strokeWidth="0.8" />
+            <rect x="95" y="41.4" width="10" height="2.2" rx="1.1" fill="#8fe6ff" filter="url(#rbGlow)" />
 
             {/* left eye */}
             <g className="robot__eye">
-              <ellipse cx="87" cy="68.5" rx="9.6" ry="8.6" fill="#061424" stroke="#5fb4ff" strokeOpacity="0.55" strokeWidth="0.9" />
-              <g ref={pupilLRef} data-part="pupilL">
-                <circle cx="87" cy="68.5" r="4.6" fill="url(#rbEye)" filter="url(#rbGlow)" />
-                <circle cx="85.4" cy="66.8" r="1.3" fill="#ffffff" />
+              <circle cx="88.5" cy="64" r="10" fill="#0a1526" stroke="#93a9c0" strokeWidth="0.9" />
+              <circle cx="88.5" cy="64" r="7.9" fill="#030a14" />
+              <circle cx="88.5" cy="64" r="6.4" fill="none" stroke="#35b6ff" strokeWidth="1.1" opacity="0.85" filter="url(#rbGlow)" />
+              <g clipPath="url(#rbEyeClipL)">
+                <g ref={pupilLRef} data-part="pupilL">
+                  <circle cx="88.5" cy="64" r="5.4" fill="url(#rbEye)" filter="url(#rbGlow)" />
+                  <circle cx="88.5" cy="64" r="2.1" fill="#ffffff" opacity="0.92" />
+                </g>
               </g>
-              <rect className="robot__eyelid" x="77" y="60" width="20" height="17" rx="8.5" fill="#061424" />
+              <circle className="robot__eyelid" cx="88.5" cy="64" r="8" fill="#0a1728" />
             </g>
             {/* right eye */}
             <g className="robot__eye">
-              <ellipse cx="113" cy="68.5" rx="9.6" ry="8.6" fill="#061424" stroke="#5fb4ff" strokeOpacity="0.55" strokeWidth="0.9" />
-              <g ref={pupilRRef} data-part="pupilR">
-                <circle cx="113" cy="68.5" r="4.6" fill="url(#rbEye)" filter="url(#rbGlow)" />
-                <circle cx="111.4" cy="66.8" r="1.3" fill="#ffffff" />
+              <circle cx="111.5" cy="64" r="10" fill="#0a1526" stroke="#93a9c0" strokeWidth="0.9" />
+              <circle cx="111.5" cy="64" r="7.9" fill="#030a14" />
+              <circle cx="111.5" cy="64" r="6.4" fill="none" stroke="#35b6ff" strokeWidth="1.1" opacity="0.85" filter="url(#rbGlow)" />
+              <g clipPath="url(#rbEyeClipR)">
+                <g ref={pupilRRef} data-part="pupilR">
+                  <circle cx="111.5" cy="64" r="5.4" fill="url(#rbEye)" filter="url(#rbGlow)" />
+                  <circle cx="111.5" cy="64" r="2.1" fill="#ffffff" opacity="0.92" />
+                </g>
               </g>
-              <rect className="robot__eyelid" x="103" y="60" width="20" height="17" rx="8.5" fill="#061424" />
+              <circle className="robot__eyelid" cx="111.5" cy="64" r="8" fill="#0a1728" />
             </g>
 
-            {/* smile line + cheek lights */}
-            <path d="M92 80 Q100 84.5 108 80" stroke="#8fd8ff" strokeWidth="1.6" strokeLinecap="round" fill="none" opacity="0.85" />
-            <circle cx="66" cy="77" r="1.6" fill="#7fd8ff" opacity="0.8" />
-            <circle cx="134" cy="77" r="1.6" fill="#7fd8ff" opacity="0.8" />
+            {/* mouth slit + cheek lights + dark jaw shadow + chin guard */}
+            <rect x="95.5" y="77.5" width="9" height="2.2" rx="1.1" fill="#08111d" stroke="#8fa4bb" strokeOpacity="0.5" strokeWidth="0.5" />
+            <circle cx="91.5" cy="83" r="0.9" fill="#3a4d63" opacity="0.7" />
+            <circle cx="108.5" cy="83" r="0.9" fill="#3a4d63" opacity="0.7" />
+            <path d="M88 85.5 Q100 91 112 85.5 L110 89.5 L90 89.5 Z" fill="url(#rbDark)" opacity="0.92" />
+            <path d="M92 89 L108 89 L105.5 92.5 L94.5 92.5 Z" fill="url(#rbSilver)" stroke="#dbe6f1" strokeWidth="0.6" />
           </g>
 
           {/* inner mechanics — revealed only while disassembled */}
           <g ref={innerRef} className="robot__inner" opacity="0">
-            <line x1="100" y1="88" x2="100" y2="178" stroke="#69d2ff" strokeWidth="1.6" strokeDasharray="4 5" strokeLinecap="round" />
-            <circle cx="100" cy="147" r="22" fill="none" stroke="#59c8ff" strokeWidth="1" strokeDasharray="3 6" opacity="0.85" />
-            <circle cx="100" cy="118" r="31" fill="none" stroke="#59c8ff" strokeWidth="0.8" opacity="0.55" />
-            <path d="M100 100 L84 112 L84 128" stroke="#69d2ff" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-            <path d="M100 100 L116 112 L116 128" stroke="#69d2ff" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-            <path d="M100 168 L86 176 L86 192" stroke="#69d2ff" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-            <path d="M100 168 L114 176 L114 192" stroke="#69d2ff" strokeWidth="1.3" fill="none" strokeLinecap="round" />
-            <circle cx="84" cy="112" r="2.4" fill="#bdefff" />
-            <circle cx="116" cy="112" r="2.4" fill="#bdefff" />
-            <circle cx="84" cy="128" r="2" fill="#7fd8ff" />
-            <circle cx="116" cy="128" r="2" fill="#7fd8ff" />
-            <circle cx="100" cy="100" r="3.2" fill="#e8fbff" filter="url(#rbGlow)" />
-            <circle cx="100" cy="147" r="6" fill="url(#rbCore)" filter="url(#rbGlow)" />
+            <line x1="100" y1="92" x2="100" y2="192" stroke="#69d2ff" strokeWidth="1.6" strokeDasharray="4 5" strokeLinecap="round" />
+            <circle cx="100" cy="126" r="27" fill="none" stroke="#59c8ff" strokeWidth="1" strokeDasharray="3 6" opacity="0.85" />
+            <circle cx="100" cy="126" r="17" fill="none" stroke="#59c8ff" strokeWidth="0.9" opacity="0.7" />
+            <circle cx="100" cy="126" r="34" fill="none" stroke="#59c8ff" strokeWidth="0.6" opacity="0.35" />
+            <path d="M100 99 L73 126 L100 153 L127 126 Z" stroke="#69d2ff" strokeWidth="1.1" fill="none" strokeLinecap="round" opacity="0.85" />
+            <path d="M100 109 L117 126 L100 143 L83 126 Z" stroke="#69d2ff" strokeWidth="0.9" fill="none" strokeLinecap="round" opacity="0.7" />
+            <path d="M62 111 L100 126 L138 111" stroke="#69d2ff" strokeWidth="1" fill="none" strokeLinecap="round" opacity="0.75" />
+            <path d="M100 168 L83 184 M100 168 L117 184" stroke="#69d2ff" strokeWidth="1.2" fill="none" strokeLinecap="round" opacity="0.8" />
+            <path d="M100 168 L83 211 M100 168 L117 211" stroke="#69d2ff" strokeWidth="0.8" fill="none" strokeLinecap="round" opacity="0.45" />
+            <circle cx="100" cy="126" r="6" fill="url(#rbCore)" filter="url(#rbGlow)" />
+            <circle cx="62" cy="111" r="2.6" fill="#bdefff" />
+            <circle cx="138" cy="111" r="2.6" fill="#bdefff" />
+            <circle cx="48" cy="146" r="2" fill="#7fd8ff" />
+            <circle cx="152" cy="146" r="2" fill="#7fd8ff" />
+            <circle cx="83" cy="184" r="2.2" fill="#bdefff" />
+            <circle cx="117" cy="184" r="2.2" fill="#bdefff" />
+            <circle cx="83" cy="211" r="1.8" fill="#7fd8ff" />
+            <circle cx="117" cy="211" r="1.8" fill="#7fd8ff" />
+            <circle cx="100" cy="92" r="3" fill="#e8fbff" filter="url(#rbGlow)" />
             <circle cx="100" cy="192" r="2.6" fill="#8fe3ff" filter="url(#rbGlow)" />
-            <circle cx="68" cy="103" r="2.2" fill="#bdefff" />
-            <circle cx="132" cy="103" r="2.2" fill="#bdefff" />
           </g>
         </svg>
       </button>
