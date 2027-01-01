@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Replace,
   Save,
+  Sparkles,
   Trash2,
   UploadCloud,
   X,
@@ -18,6 +19,7 @@ import {
 import { resolveMediaUrl } from '../../lib/media';
 import { TIGRIS_MODE } from '../lib/provider';
 import { formatBytes, validateImageFile } from '../lib/upload';
+import { enhanceScreenshot } from '../lib/imageEnhance';
 import {
   deleteTestimonialRow,
   insertTestimonial,
@@ -31,16 +33,25 @@ import ConfirmDialog from './ConfirmDialog';
 
 const TESTIMONIALS_PROJECT_ID = 'testimonials';
 const MAX_CAPTION = 280;
-const CAPTION_HINT = 'Optional — e.g. “Ahmed — brand video, 2025”. Shown under the screenshot.';
+const CAPTION_HINT =
+  'Optional — e.g. “Ahmed — brand video, 2025”. Shown under the screenshot. Screenshots are enhanced automatically before upload.';
 let pendingSeq = 0;
+
+const scaleLabel = (scale) => {
+  if (!Number.isFinite(scale) || scale < 1.05) return '';
+  return `${scale % 1 === 0 ? scale.toFixed(0) : scale.toFixed(2).replace(/0$/, '')}×`;
+};
 
 /**
  * Testimonials Management — real client feedback screenshots shown in “What Clients Say”.
  *
  * Several images can be picked at once, previewed with an optional caption, and only leave
- * the “pending” stage after the owner presses Upload. Existing rows can be reordered,
- * captioned, hidden/shown, replaced or deleted; deleted rows never touch files used by
- * other rows unless the stored object path is unique to that row.
+ * the “pending” stage after the owner presses Upload. Every screenshot is enhanced in the
+ * browser BEFORE it is uploaded (see lib/imageEnhance.js): low-resolution captures are
+ * upscaled up to 2× toward ~2000 px, lightly sharpened and saved as high-quality WebP so the
+ * text stays crisp in the public cards, which now show each screenshot in full (no cropping).
+ * Existing rows can be reordered, captioned, hidden/shown, replaced or deleted; deleted rows
+ * never touch files used by other rows unless the stored object path is unique to that row.
  */
 export default function TestimonialsPanel({ pushToast }) {
   const [rows, setRows] = useState([]);
@@ -62,6 +73,31 @@ export default function TestimonialsPanel({ pushToast }) {
   pendingRef.current = pending;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
+  // Preview object URLs per pending card (original + enhanced) so nothing leaks, plus the
+  // in-flight enhancement jobs and keys removed while their job was still running.
+  const previewUrlsRef = useRef(new Map());
+  const enhanceJobsRef = useRef(new Map());
+  const removedKeysRef = useRef(new Set());
+
+  const trackPreviewUrl = useCallback((key, url) => {
+    const list = previewUrlsRef.current.get(key) || [];
+    list.push(url);
+    previewUrlsRef.current.set(key, list);
+    return url;
+  }, []);
+
+  const revokeKeyUrls = useCallback((key) => {
+    const list = previewUrlsRef.current.get(key) || [];
+    list.forEach((url) => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {
+        /* noop */
+      }
+    });
+    previewUrlsRef.current.delete(key);
+    enhanceJobsRef.current.delete(key);
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,43 +116,111 @@ export default function TestimonialsPanel({ pushToast }) {
   useEffect(() => {
     load();
     return () => {
-      pendingRef.current.forEach((item) => {
-        try {
-          URL.revokeObjectURL(item.previewUrl);
-        } catch {
-          /* noop */
-        }
+      const urls = previewUrlsRef.current;
+      urls.forEach((list) => {
+        list.forEach((url) => {
+          try {
+            URL.revokeObjectURL(url);
+          } catch {
+            /* noop */
+          }
+        });
       });
+      urls.clear();
+      enhanceJobsRef.current.clear();
     };
   }, [load]);
 
   const visibleCount = useMemo(() => rows.filter((row) => row.is_visible).length, [rows]);
 
   /* ------------------------------ staging files ------------------------------ */
+  /** Enhance one staged screenshot in the background and swap the card preview when done. */
+  const enhancePending = useCallback(
+    (item) => {
+      const job = enhanceScreenshot(item.sourceFile)
+        .catch(() => ({
+          file: item.sourceFile,
+          enhanced: false,
+          width: 0,
+          height: 0,
+          scale: 1,
+          originalSize: item.sourceFile.size,
+        }))
+        .then((outcome) => {
+          if (removedKeysRef.current.has(item.key)) return outcome;
+          let nextUrl = '';
+          if (outcome.enhanced && outcome.file && outcome.file !== item.sourceFile) {
+            nextUrl = trackPreviewUrl(item.key, URL.createObjectURL(outcome.file));
+            if (removedKeysRef.current.has(item.key)) {
+              try {
+                URL.revokeObjectURL(nextUrl);
+              } catch {
+                /* noop */
+              }
+              return outcome;
+            }
+          }
+          setPending((current) =>
+            current.map((entry) =>
+              entry.key === item.key
+                ? {
+                    ...entry,
+                    file: outcome.file || entry.sourceFile,
+                    enhancing: false,
+                    enhanceInfo: outcome,
+                    previewUrl: nextUrl || entry.previewUrl,
+                  }
+                : entry,
+            ),
+          );
+          return outcome;
+        });
+      enhanceJobsRef.current.set(item.key, job);
+      return job;
+    },
+    [trackPreviewUrl],
+  );
+
   const addFiles = (fileList) => {
     const files = Array.from(fileList || []);
     if (!files.length) return;
     const accepted = [];
     const problems = [];
-    files.forEach((file) => {
-      const problem = validateImageFile(file);
-      if (problem) problems.push(`${file.name}: ${problem}`);
-      else accepted.push({ key: `p-${Date.now()}-${pendingSeq++}`, file, previewUrl: URL.createObjectURL(file), caption: '', status: 'idle', progress: 0, error: '' });
+    files.forEach((sourceFile) => {
+      const problem = validateImageFile(sourceFile);
+      if (problem) {
+        problems.push(`${sourceFile.name}: ${problem}`);
+        return;
+      }
+      const key = `p-${Date.now()}-${pendingSeq++}`;
+      removedKeysRef.current.delete(key);
+      accepted.push({
+        key,
+        sourceFile,
+        file: sourceFile,
+        previewUrl: trackPreviewUrl(key, URL.createObjectURL(sourceFile)),
+        caption: '',
+        status: 'idle',
+        progress: 0,
+        error: '',
+        enhancing: true,
+        enhanceInfo: null,
+      });
     });
     if (accepted.length) {
       setPending((current) => [...current, ...accepted]);
       setActionError('');
+      // Automatic quality enhancement starts immediately for every picked screenshot.
+      accepted.forEach((item) => enhancePending(item));
     }
     if (problems.length) setActionError(problems.join(' '));
   };
 
   const removePending = (key) => {
     if (uploading) return;
-    setPending((current) => {
-      const target = current.find((item) => item.key === key);
-      if (target) URL.revokeObjectURL(target.previewUrl);
-      return current.filter((item) => item.key !== key);
-    });
+    removedKeysRef.current.add(key);
+    revokeKeyUrls(key);
+    setPending((current) => current.filter((item) => item.key !== key));
   };
 
   const updatePendingCaption = (key, caption) => {
@@ -136,14 +240,23 @@ export default function TestimonialsPanel({ pushToast }) {
     let order = nextTestimonialOrder(rowsRef.current);
     let added = 0;
     let failed = 0;
+    const doneKeys = [];
 
     for (const item of queue) {
       patchPending(item.key, { status: 'uploading', progress: 0, error: '' });
       let uploaded = null;
       try {
+        // Wait for the automatic enhancement to finish, then upload the enhanced copy (the
+        // original file is only used if enhancement was not possible for this image).
+        let fileToUpload = item.file;
+        const job = enhanceJobsRef.current.get(item.key);
+        if (job && (item.enhancing || !item.enhanceInfo)) {
+          const outcome = await job.catch(() => null);
+          if (outcome?.file) fileToUpload = outcome.file;
+        }
         uploaded = await uploadContentImage({
           projectId: TESTIMONIALS_PROJECT_ID,
-          file: item.file,
+          file: fileToUpload,
           onRetry: ({ attempt, retries, delay, error }) =>
             patchPending(item.key, { error: `${error?.message || 'Network error'} — retrying (${attempt}/${retries}) in ${Math.round(delay / 1000)}s…` }),
           onProgress: ({ ratio }) => patchPending(item.key, { progress: Math.round(ratio * 100), error: '' }),
@@ -158,6 +271,7 @@ export default function TestimonialsPanel({ pushToast }) {
         });
         order += 1;
         added += 1;
+        doneKeys.push(item.key);
         patchPending(item.key, { status: 'done', progress: 100, savedId: saved.id });
         setRows((current) => [...current, saved]);
         setCaptions((current) => ({ ...current, [saved.id]: saved.caption || '' }));
@@ -170,14 +284,13 @@ export default function TestimonialsPanel({ pushToast }) {
 
     setUploading(false);
     // Drop the successfully uploaded cards from the staging tray.
-    setPending((current) => {
-      current.forEach((item) => {
-        if (item.status === 'done') URL.revokeObjectURL(item.previewUrl);
-      });
-      return current.filter((item) => item.status !== 'done');
+    doneKeys.forEach((key) => {
+      removedKeysRef.current.add(key);
+      revokeKeyUrls(key);
     });
+    setPending((current) => current.filter((item) => item.status !== 'done'));
     if (added > 0) {
-      pushToast?.('success', `${added} testimonial${added === 1 ? '' : 's'} published`, 'They are now visible in the “What Clients Say” section.');
+      pushToast?.('success', `${added} testimonial${added === 1 ? '' : 's'} published`, 'They are now visible in the “What Clients Say” section, enhanced and shown in full.');
     }
     if (failed > 0) {
       pushToast?.('error', `${failed} image${failed === 1 ? '' : 's'} failed`, 'The failed cards stay in the tray so you can retry them.');
@@ -259,7 +372,10 @@ export default function TestimonialsPanel({ pushToast }) {
     setActionError('');
     let uploaded = null;
     try {
-      uploaded = await uploadContentImage({ projectId: TESTIMONIALS_PROJECT_ID, file });
+      // Same automatic quality enhancement as new uploads: upscale + sharpen + high-quality WebP.
+      const outcome = await enhanceScreenshot(file);
+      const fileToUpload = outcome?.file || file;
+      uploaded = await uploadContentImage({ projectId: TESTIMONIALS_PROJECT_ID, file: fileToUpload });
       const saved = await updateTestimonial(row.id, {
         image_url: uploaded.url,
         image_path: uploaded.path,
@@ -271,7 +387,13 @@ export default function TestimonialsPanel({ pushToast }) {
         const stillUsed = rowsRef.current.some((item) => item.id !== row.id && item.image_path === row.image_path);
         if (!stillUsed) await removeContentObject({ provider: row.image_storage, kind: 'thumbnail', path: row.image_path });
       }
-      pushToast?.('success', 'Image replaced', 'The new screenshot is live in the section.');
+      pushToast?.(
+        'success',
+        'Image replaced',
+        outcome?.enhanced
+          ? `The new screenshot is live in the section — enhanced to ${outcome.width}×${outcome.height}.`
+          : 'The new screenshot is live in the section.',
+      );
     } catch (err) {
       if (uploaded?.path) await removeContentObject({ provider: uploaded.provider, kind: 'thumbnail', path: uploaded.path });
       setActionError(err?.message || 'Could not replace the image.');
@@ -327,8 +449,10 @@ export default function TestimonialsPanel({ pushToast }) {
               )}
             </h2>
             <p>
-              Upload real client feedback screenshots (WhatsApp / email / messages). Visible images appear automatically
-              in the “What Clients Say” section in the order below. Use Up / Down to reorder.
+              Upload real client feedback screenshots (WhatsApp / email / messages). Every screenshot is enhanced
+              automatically on upload (low-resolution captures are upscaled up to 2×, lightly sharpened and saved as
+              high-quality WebP) and is shown in full — never cropped — in the “What Clients Say” section, in the order
+              below. Use Up / Down to reorder.
             </p>
           </div>
         </div>
@@ -361,20 +485,34 @@ export default function TestimonialsPanel({ pushToast }) {
             {idlePending.map((item) => (
               <article key={item.key} className={`adm-tstm__pending ${item.status === 'error' ? 'is-error' : ''}`}>
                 <div className="adm-tstm__pending-media">
-                  <img src={item.previewUrl} alt={`Preview of ${item.file.name}`} />
+                  <img src={item.previewUrl} alt={`Preview of ${item.sourceFile.name}`} />
                   <button
                     type="button"
                     className="adm-tstm__remove"
                     onClick={() => removePending(item.key)}
                     disabled={uploading}
-                    aria-label={`Remove ${item.file.name}`}
+                    aria-label={`Remove ${item.sourceFile.name}`}
                     title="Remove"
                   >
                     <X size={14} />
                   </button>
-                  <span className="adm-tstm__fname" title={item.file.name}>
-                    {item.file.name} · {formatBytes(item.file.size)}
+                  <span className="adm-tstm__fname" title={item.sourceFile.name}>
+                    {item.sourceFile.name} · {formatBytes(item.file.size)}
+                    {item.enhanceInfo?.enhanced && item.enhanceInfo.originalSize !== item.file.size
+                      ? ` (was ${formatBytes(item.enhanceInfo.originalSize)})`
+                      : ''}
                   </span>
+                  {item.enhancing ? (
+                    <span className="adm-tstm__enh is-busy" data-testid="testimonial-enhancing" role="status">
+                      <Loader2 size={11} className="adm-spin" aria-hidden="true" /> Enhancing quality…
+                    </span>
+                  ) : item.enhanceInfo?.enhanced ? (
+                    <span className="adm-tstm__enh" data-testid="testimonial-enhanced">
+                      <Sparkles size={11} aria-hidden="true" /> Enhanced
+                      {scaleLabel(item.enhanceInfo.scale) ? ` ${scaleLabel(item.enhanceInfo.scale)}` : ''} →{' '}
+                      {item.enhanceInfo.width}×{item.enhanceInfo.height} · WebP
+                    </span>
+                  ) : null}
                 </div>
                 <input
                   type="text"
@@ -384,7 +522,7 @@ export default function TestimonialsPanel({ pushToast }) {
                   value={item.caption}
                   onChange={(event) => updatePendingCaption(item.key, event.target.value)}
                   disabled={uploading}
-                  aria-label={`Caption for ${item.file.name}`}
+                  aria-label={`Caption for ${item.sourceFile.name}`}
                 />
                 {item.status === 'uploading' && (
                   <div className="adm-tstm__pbar" role="status" aria-live="polite">
@@ -412,7 +550,10 @@ export default function TestimonialsPanel({ pushToast }) {
               className="adm-btn adm-btn--ghost adm-btn--sm"
               onClick={() => {
                 if (uploading) return;
-                pendingRef.current.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+                pendingRef.current.forEach((item) => {
+                  removedKeysRef.current.add(item.key);
+                  revokeKeyUrls(item.key);
+                });
                 setPending([]);
               }}
               disabled={uploading}
@@ -576,7 +717,10 @@ export default function TestimonialsPanel({ pushToast }) {
 
       <p className="adm-footnote">
         Images upload to {TIGRIS_MODE ? 'Tigris (private bucket, served through the secure media proxy)' : 'Supabase Storage'} and support
-        WebP, JPG, PNG or AVIF. Deleting a testimonial removes its stored file only when no other testimonial uses the same file.
+        WebP, JPG, PNG or AVIF. Screenshots are enhanced automatically before upload: captures under 2000 px on the long
+        side are upscaled up to 2×, lightly sharpened and saved as high-quality WebP so the text stays crisp — the
+        public cards show the full screenshot without cropping. Deleting a testimonial removes its stored file only when
+        no other testimonial uses the same file.
       </p>
 
       <input

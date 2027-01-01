@@ -4471,6 +4471,14 @@ html[data-theme='blue'] .adm-hv__card--stage {
   gap: 6px;
 }
 
+.adm-hv__compare {
+  margin-top: 0;
+}
+
+.adm-hv__compare .adm-compare__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 /* ------------------------------ testimonials ------------------------------ */
 .adm-tstm__tray {
   display: flex;
@@ -4570,6 +4578,32 @@ html[data-theme='blue'] .adm-hv__card--stage {
   white-space: nowrap;
 }
 
+.adm-tstm__enh {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: calc(100% - 44px);
+  overflow: hidden;
+  padding: 4px 8px;
+  border: 1px solid rgba(255, 208, 176, 0.35);
+  border-radius: 999px;
+  background: rgba(8, 4, 6, 0.82);
+  color: var(--peach);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-tstm__enh.is-busy {
+  border-color: rgba(255, 255, 255, 0.2);
+  color: var(--cream-soft);
+}
+
 .adm-tstm__pbar {
   display: flex;
   align-items: center;
@@ -4648,8 +4682,8 @@ html[data-theme='blue'] .adm-hv__card--stage {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: 50% 0%;
+  object-fit: contain;
+  object-position: 50% 50%;
 }
 
 .adm-tstm__main {

@@ -53,6 +53,43 @@ export const COMPRESSION_TARGETS = Object.freeze([
   Object.freeze({ id: '47mb', label: '47 MB', bytes: 47 * MB }),
 ]);
 
+/**
+ * Hero video presets (Admin → Hero Video Management).
+ *
+ * The hero clip is the cinematic background of the first screen, so the owner chooses how
+ * strongly to compress it: from 500 KB (strongest) up to 60 MB (lightest). "Original quality"
+ * (ORIGINAL_TARGET) skips compression entirely and uploads the source file untouched.
+ */
+export const HERO_COMPRESSION_TARGETS = Object.freeze([
+  Object.freeze({ id: '500kb', label: '500 KB', bytes: 500 * KB, note: 'Strongest' }),
+  Object.freeze({ id: '1mb', label: '1 MB', bytes: 1 * MB }),
+  Object.freeze({ id: '5mb', label: '5 MB', bytes: 5 * MB }),
+  Object.freeze({ id: '10mb', label: '10 MB', bytes: 10 * MB }),
+  Object.freeze({ id: '20mb', label: '20 MB', bytes: 20 * MB }),
+  Object.freeze({ id: '30mb', label: '30 MB', bytes: 30 * MB }),
+  Object.freeze({ id: '45mb', label: '45 MB', bytes: 45 * MB }),
+  Object.freeze({ id: '60mb', label: '60 MB', bytes: 60 * MB, note: 'Lightest' }),
+]);
+
+/** Selector value for "upload the original file untouched (no compression)". */
+export const ORIGINAL_TARGET = 'original';
+
+/** Default hero preset: balanced quality/size for a background clip. */
+export const HERO_DEFAULT_TARGET = '10mb';
+
+/** Largest hero compression preset (60 MB). */
+export const HERO_LARGEST_TARGET_BYTES = HERO_COMPRESSION_TARGETS[HERO_COMPRESSION_TARGETS.length - 1].bytes;
+
+export function getHeroCompressionTarget(id) {
+  return HERO_COMPRESSION_TARGETS.find((target) => target.id === id) || null;
+}
+
+/** Hero presets that fit under `maxBytes` (the configured upload ceiling). */
+export function heroTargetsWithin(maxBytes) {
+  const limit = Number.isFinite(maxBytes) && maxBytes > 0 ? maxBytes : HERO_LARGEST_TARGET_BYTES;
+  return HERO_COMPRESSION_TARGETS.filter((target) => target.bytes <= limit + 1);
+}
+
 /** Selector value for "best quality that still fits the free storage". */
 export const AUTO_TARGET = 'auto';
 
@@ -522,6 +559,9 @@ function computePlan({ width, height, duration, hasAudio, targetBytes, content, 
  * @param {object|string|number} [input.content] Result of summarizeContent/analyzeVideoContent,
  *                                          a tier name, or a 0..1 complexity score.
  * @param {boolean} [input.enforceFloor=true] false lets retry passes drop below the quality floor.
+ * @param {Array<{id:string,label:string,bytes:number}>} [input.targets] Presets used for the
+ *                                          "choose a larger target" suggestion (defaults to the
+ *                                          project presets; the hero panel passes its 500 KB–60 MB list).
  * @returns {object} plan (see tests for the full shape)
  */
 export function pickCompressionSettings({
@@ -532,14 +572,16 @@ export function pickCompressionSettings({
   targetBytes,
   content,
   enforceFloor = true,
+  targets,
 } = {}) {
   const baseInput = { width, height, duration, hasAudio, targetBytes, content, enforceFloor };
   const plan = computePlan(baseInput);
   if (plan.acceptable) return plan;
 
   // Suggest the smallest preset larger than the requested target that passes the quality floor.
+  const presets = Array.isArray(targets) && targets.length ? targets : COMPRESSION_TARGETS;
   let suggested = null;
-  for (const target of COMPRESSION_TARGETS) {
+  for (const target of presets) {
     if (!(target.bytes > plan.targetBytes)) continue;
     const candidate = computePlan({ ...baseInput, targetBytes: target.bytes, enforceFloor: true });
     if (candidate.acceptable) {
@@ -644,13 +686,19 @@ function disposeInput(input) {
  * @param {number} options.targetBytes      Desired output size in bytes.
  * @param {number} [options.maxBytes]       Hard output limit in bytes (defaults to targetBytes).
  * @param {object|string|number} [options.content] Content profile from analyzeVideoContent().
+ * @param {boolean} [options.dropAudio=false] Strip the audio track (used for the hero background
+ *                                          clip, which always plays muted on the site). Frees the
+ *                                          whole bitrate budget for video so small targets like
+ *                                          500 KB stay watchable.
+ * @param {Array<{id:string,label:string,bytes:number}>} [options.targets] Presets used for the
+ *                                          "choose a larger target" suggestion.
  * @param {(info: {progress: number, attempt: number, outputBytes?: number}) => void} [options.onProgress]
  * @param {AbortSignal} [options.signal]    Abort to cancel (the browser stops encoding immediately).
  * @returns {Promise<{file: File, originalSize: number, attempts: number, duration: number, width: number, height: number, videoKbps: number, audioKbps: number, targetBytes: number, plan: object, content: object}>}
  */
 export async function compressVideoToLimit(
   file,
-  { targetBytes, maxBytes = targetBytes, content, onProgress, signal } = {},
+  { targetBytes, maxBytes = targetBytes, content, onProgress, signal, dropAudio = false, targets } = {},
 ) {
   if (!file) throw new Error('Choose a video file first.');
   if (!Number.isFinite(targetBytes) || targetBytes <= 0) throw new Error('Invalid compression target size.');
@@ -687,10 +735,13 @@ export async function compressVideoToLimit(
   if (signal?.aborted) throw new UploadCancelledError();
 
   const contentProfile = normalizeContent(content);
-  const profileForPlan = { ...contentProfile, hasAudio: probe.hasAudio };
+  // The hero clip always plays muted, so its compressed copy carries no audio track: the planner
+  // gets the full bitrate budget for video and the encoder discards the audio stream.
+  const audioTrackPresent = probe.hasAudio && !dropAudio;
+  const profileForPlan = { ...contentProfile, hasAudio: audioTrackPresent };
   const hardCap = Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(targetBytes, maxBytes) : targetBytes;
 
-  let plan = pickCompressionSettings({ ...probe, targetBytes: hardCap, content: profileForPlan });
+  let plan = pickCompressionSettings({ ...probe, hasAudio: audioTrackPresent, targetBytes: hardCap, content: profileForPlan, targets });
   // Never start encoding a target that was already judged unwatchable — fail fast with the plan.
   if (!plan.acceptable) throw new CompressionQualityError(plan);
 
@@ -720,7 +771,7 @@ export async function compressVideoToLimit(
     };
     // AAC encoding is available in every WebCodecs browser we target; if a browser lacks it we let
     // Mediabunny copy MP4-compatible audio instead of failing the whole conversion.
-    const audioOptions = !probe.hasAudio
+    const audioOptions = !audioTrackPresent
       ? { discard: true }
       : support.audio
         ? {
@@ -837,9 +888,11 @@ export async function compressVideoToLimit(
     attemptTargetBytes = Math.max(MIN_RETRY_TARGET_BYTES, Math.round(hardCap * ratio));
     plan = pickCompressionSettings({
       ...probe,
+      hasAudio: audioTrackPresent,
       targetBytes: attemptTargetBytes,
       content: profileForPlan,
       enforceFloor: false,
+      targets,
     });
   }
 

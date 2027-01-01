@@ -9,7 +9,9 @@ import { useTestimonials } from '../lib/siteContent';
  *
  * Content is 100% admin-managed (Admin → Testimonials Management). The section renders
  * nothing until at least one real, visible screenshot exists — no placeholder/fake reviews.
- * Cards open an accessible lightbox with keyboard + swipe-friendly navigation.
+ * Every screenshot is shown in FULL inside its card (natural aspect ratio, never cropped, no
+ * click required to read it). Clicking a card is optional and opens the larger lightbox with
+ * keyboard + swipe-friendly navigation.
  */
 export default function Testimonials() {
   const testimonials = useTestimonials();
@@ -81,8 +83,6 @@ export default function Testimonials() {
                     alt={item.caption || 'Client feedback screenshot'}
                     loading="lazy"
                     decoding="async"
-                    width="640"
-                    height="360"
                   />
                   <span className="tst__zoom" aria-hidden="true">
                     <ZoomIn size={16} />
