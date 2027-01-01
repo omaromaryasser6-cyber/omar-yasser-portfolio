@@ -30,6 +30,8 @@ import { removeMediaObject } from '../lib/storage';
 import { formatBytes } from '../lib/upload';
 import ProjectEditor from './ProjectEditor';
 import StoragePanel from './StoragePanel';
+import HeroVideoPanel from './HeroVideoPanel';
+import TestimonialsPanel from './TestimonialsPanel';
 import MessagesPanel from './MessagesPanel';
 import ReelsOrderPanel from './ReelsOrderPanel';
 import ConfirmDialog from './ConfirmDialog';
@@ -668,6 +670,10 @@ export default function Dashboard({ user, onSignOut }) {
           onProjectsChanged={() => load(true)}
           pushToast={pushToast}
         />
+
+        <HeroVideoPanel pushToast={pushToast} />
+
+        <TestimonialsPanel pushToast={pushToast} />
 
         <ReelsOrderPanel
           items={items}

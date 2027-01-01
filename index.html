@@ -14,20 +14,15 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#0b0608" />
-    <!-- Pre-paint preferences (theme + language) so there is no colour/direction flash before React mounts. -->
+    <!-- Pre-paint theme preference so there is no colour flash before React mounts.
+         The language switch was removed; the site is fixed to English/LTR. -->
     <script>
       (function () {
         try {
           var d = document.documentElement;
+          d.lang = 'en';
+          d.dir = 'ltr';
           if (localStorage.getItem('oy-theme') === 'blue') d.setAttribute('data-theme', 'blue');
-          var l = localStorage.getItem('oy-lang');
-          if (l === 'ar') {
-            d.lang = 'ar';
-            d.dir = 'rtl';
-          } else if (l === 'en') {
-            d.lang = 'en';
-            d.dir = 'ltr';
-          }
         } catch (e) {}
       })();
     </script>

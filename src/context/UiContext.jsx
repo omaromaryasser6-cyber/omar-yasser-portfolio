@@ -13,7 +13,6 @@ import ar from '../i18n/ar';
 const DICTS = { en, ar };
 const LANG_KEY = 'oy-lang';
 const THEME_KEY = 'oy-theme';
-const LANGS = ['en', 'ar'];
 const THEMES = ['warm', 'blue'];
 
 const UiContext = createContext(null);
@@ -35,11 +34,9 @@ function writeStorage(key, value) {
 }
 
 function initialLang() {
-  if (typeof document === 'undefined') return 'en';
-  const fromDom = document.documentElement.lang === 'ar' ? 'ar' : null;
-  const stored = readStorage(LANG_KEY);
-  if (LANGS.includes(stored)) return stored;
-  if (fromDom) return fromDom;
+  // The public language switch was removed by product request; the site is English-first.
+  // Any previously stored 'ar' preference is intentionally ignored so the new English
+  // marketing copy and the remaining translated sections never render mixed-direction.
   return 'en';
 }
 
@@ -57,7 +54,8 @@ function interpolate(template, vars) {
 }
 
 export function UiProvider({ children }) {
-  const [lang, setLangState] = useState(initialLang);
+  // The language switch was removed by product request, so `lang` is fixed to 'en'.
+  const [lang] = useState(initialLang);
   const [theme, setThemeState] = useState(initialTheme);
   const themeTimer = useRef(0);
 
@@ -80,15 +78,6 @@ export function UiProvider({ children }) {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', theme === 'blue' ? '#03060d' : '#0b0608');
   }, [theme]);
-
-  const setLang = useCallback((next) => {
-    if (!LANGS.includes(next)) return;
-    setLangState(next);
-  }, []);
-
-  const toggleLang = useCallback(() => {
-    setLangState((current) => (current === 'ar' ? 'en' : 'ar'));
-  }, []);
 
   const setTheme = useCallback((next) => {
     if (!THEMES.includes(next)) return;
@@ -127,16 +116,13 @@ export function UiProvider({ children }) {
     };
     return {
       lang,
-      isRtl: lang === 'ar',
       theme,
       isBlue: theme === 'blue',
-      setLang,
-      toggleLang,
       setTheme,
       toggleTheme,
       t,
     };
-  }, [lang, theme, setLang, toggleLang, setTheme, toggleTheme]);
+  }, [lang, theme, setTheme, toggleTheme]);
 
   return <UiContext.Provider value={value}>{children}</UiContext.Provider>;
 }

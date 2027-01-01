@@ -6,7 +6,7 @@ import { gsap } from '../lib/gsap';
 import { scrollToHash, setScrollLock } from '../lib/smoothScroll';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import MagneticButton from './ui/MagneticButton';
-import { LanguageToggle, ThemeToggle } from './ui/UiToggles';
+import { ThemeToggle } from './ui/UiToggles';
 import { WhatsAppIcon, SOCIAL_ICONS } from './ui/BrandIcons';
 
 export default function Navbar({ introDone }) {
@@ -138,8 +138,7 @@ export default function Navbar({ introDone }) {
             </nav>
 
             <div className="nav__actions">
-              <div className="nav__tools" role="group" aria-label={`${t('ui.lang')} / ${t('ui.theme')}`}>
-                <LanguageToggle />
+              <div className="nav__tools" role="group" aria-label={t('ui.theme')}>
                 <ThemeToggle />
               </div>
 

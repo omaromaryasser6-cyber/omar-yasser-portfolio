@@ -16,14 +16,10 @@ const ar = {
   'nav.brandRole': 'مونتير فيديو ومصمم موشن',
   'nav.viewSite': 'شوف الموقع',
 
-  'ui.lang': 'اللغة',
-  'ui.langSwitch': 'تغيير اللغة إلى الإنجليزية',
   'ui.theme': 'الثيم',
   'ui.themeSwitch': 'تغيير ألوان الموقع',
   'ui.themeWarm': 'الثيم الحالي',
   'ui.themeBlue': 'أزرق وأسود',
-  'ui.toEnglish': 'English',
-  'ui.toArabic': 'العربية',
 
   'preloader.aria': 'جاري تحميل بورتفوليو عمر ياسر',
   'preloader.portfolio': 'بورتفوليو',
@@ -242,7 +238,7 @@ const ar = {
   'modal.hintM': 'كتم',
   'modal.hintEsc': 'إغلاق',
 
-  'robot.aria': 'الروبوت المرافق — دوس عليه يفكك ويركب تاني',
+  'robot.aria': 'الروبوت المرافق — اسحبه لأي مكان يطير بالجت باك، أو دوس عليه يفكك ويركب تاني',
   'robot.guideAria': 'رسالة الروبوت المرشد',
   'robot.close': 'إغلاق رسالة المرشد',
   'robot.replay': 'إعادة شرح القسم',

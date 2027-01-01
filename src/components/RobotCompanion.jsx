@@ -37,6 +37,15 @@ export default function RobotCompanion({ ready = true }) {
   const legLRef = useRef(null);
   const legRRef = useRef(null);
   const innerRef = useRef(null);
+  const jetsRef = useRef(null);
+  const flameLRef = useRef(null);
+  const flameRRef = useRef(null);
+  const jetGlowRef = useRef(null);
+  const particlesLayerRef = useRef(null);
+  // Set for one click after a real drag so the existing click-to-disassemble does not fire.
+  const suppressClickRef = useRef(false);
+  // True while the visitor is actively dragging the robot (jetpack thrust is on).
+  const draggingRef = useRef(false);
 
   const [activeSection, setActiveSection] = useState('home');
   const [bubble, setBubble] = useState(null); // { kind: 'welcome' | 'section', section? }
@@ -87,7 +96,16 @@ export default function RobotCompanion({ ready = true }) {
       if (!bubbleRef.current) setBubble({ kind: 'welcome' });
     }, reduced ? 250 : 1050);
 
-    return undefined;
+    // If the effect is torn down before the greeting fired (e.g. React StrictMode's
+    // mount → unmount → mount in development), re-arm it on the next run instead of
+    // leaving showWelcomeRef stuck at true with no pending timer.
+    return () => {
+      if (!welcomeShownRef.current) {
+        window.clearTimeout(timersRef.current.welcome);
+        timersRef.current.welcome = 0;
+        showWelcomeRef.current = false;
+      }
+    };
   }, [ready, reduced]);
 
   /* -------------------------------- typewriter -------------------------------- */
@@ -237,7 +255,7 @@ export default function RobotCompanion({ ready = true }) {
     measure();
 
     const apply = (clientX, clientY) => {
-      if (busyRef.current) return;
+      if (busyRef.current || draggingRef.current) return;
       const dx = clientX - center.x;
       const dy = clientY - center.y;
       const dist = Math.hypot(dx, dy);
@@ -270,7 +288,7 @@ export default function RobotCompanion({ ready = true }) {
     const onScroll = () => measure();
     const onEnterRobot = () => {
       // Pointer is on the robot: look straight out at the visitor.
-      if (busyRef.current) return;
+      if (busyRef.current || draggingRef.current) return;
       pLx(0);
       pLy(0);
       pRx(0);
@@ -344,7 +362,7 @@ export default function RobotCompanion({ ready = true }) {
       const delta = window.scrollY - last;
       last = window.scrollY;
       const clamped = Math.max(-26, Math.min(26, delta));
-      if (!busyRef.current) {
+      if (!busyRef.current && !draggingRef.current) {
         yTo(clamped * 0.22);
         rotTo(clamped * 0.1);
       }
@@ -360,8 +378,267 @@ export default function RobotCompanion({ ready = true }) {
     };
   }, [reduced]);
 
+  /* --------------------------- drag anywhere + jetpack -------------------------- */
+  // The robot can be grabbed with mouse / touch / pen and flown to any spot inside the
+  // viewport. Pointer events (not mouse/touch pairs) cover every input at once:
+  //   • movement is eased toward the pointer (smooth acceleration + deceleration)
+  //   • the body tilts toward the travel direction, the twin back jets fire up
+  //   • particles are emitted at a throttled rate and removed when their CSS animation ends
+  //   • releasing spools the engines down and gently settles without leaving the screen
+  // Everything visual is transform/opacity only and pauses when the tab is hidden.
+  useEffect(() => {
+    const root = rootRef.current;
+    const stage = stageRef.current;
+    const particles = particlesLayerRef.current;
+    if (!root || !stage) return undefined;
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+    const st = {
+      dragging: false,
+      moved: false,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      originX: 0,
+      originY: 0,
+      targetX: 0,
+      targetY: 0,
+      x: 0,
+      y: 0,
+      tilt: 0,
+      power: 0,
+      raf: 0,
+      lastParticle: 0,
+      baseLeft: 0,
+      baseTop: 0,
+      w: 0,
+      h: 0,
+    };
+
+    const viewportBounds = () => {
+      const margin = 6;
+      const minX = margin - st.baseLeft;
+      const maxX = window.innerWidth - st.w - margin - st.baseLeft;
+      const minY = margin - st.baseTop;
+      const maxY = window.innerHeight - st.h - margin - st.baseTop;
+      return {
+        minX: minX > maxX ? (minX + maxX) / 2 : minX,
+        maxX: minX > maxX ? (minX + maxX) / 2 : maxX,
+        minY: minY > maxY ? (minY + maxY) / 2 : minY,
+        maxY: minY > maxY ? (minY + maxY) / 2 : maxY,
+      };
+    };
+
+    const measure = () => {
+      const rect = stage.getBoundingClientRect();
+      st.w = rect.width;
+      st.h = rect.height;
+      st.baseLeft = rect.left - st.x;
+      st.baseTop = rect.top - st.y;
+    };
+
+    const spawnParticle = () => {
+      if (!particles || reduced || particles.childElementCount >= 26) return;
+      const smoke = Math.random() < 0.28;
+      const dot = document.createElement('i');
+      dot.className = `robot__particle${smoke ? ' robot__particle--smoke' : ''}`;
+      const leftJet = Math.random() < 0.5;
+      dot.style.left = `${(leftJet ? 27 : 73) + (Math.random() - 0.5) * 9}%`;
+      dot.style.top = `${58 + Math.random() * 8}%`;
+      const size = smoke ? 5 + Math.random() * 6 : 2 + Math.random() * 3.4;
+      dot.style.setProperty('--psize', `${size.toFixed(1)}px`);
+      dot.style.setProperty('--pdx', `${((Math.random() - 0.5) * 46).toFixed(1)}px`);
+      dot.style.setProperty('--pdy', `${(26 + Math.random() * (smoke ? 64 : 44)).toFixed(1)}px`);
+      dot.style.setProperty('--pdur', `${(smoke ? 620 : 360) + Math.random() * 300}ms`);
+      dot.addEventListener('animationend', () => dot.remove(), { once: true });
+      particles.appendChild(dot);
+    };
+
+    const stopEngineFx = () => {
+      root.style.setProperty('--jet', '0');
+      root.classList.remove('is-flying');
+      root.classList.remove('is-dragging');
+      root.style.zIndex = '';
+    };
+
+    let lastTick = 0;
+    const tick = (now = performance.now()) => {
+      st.raf = 0;
+      // Time-based smoothing (seconds) so acceleration, leaning and engine spool-down feel the
+      // same on 60 Hz, 120 Hz and throttled displays.
+      const dt = lastTick ? Math.min(0.06, Math.max(0.001, (now - lastTick) / 1000)) : 1 / 60;
+      lastTick = now;
+      const dx = st.targetX - st.x;
+      const dy = st.targetY - st.y;
+      const ease = reduced ? 1 : 1 - Math.exp(-dt / 0.085);
+      st.x += dx * ease;
+      st.y += dy * ease;
+      if (Math.abs(dx) < 0.04) st.x = st.targetX;
+      if (Math.abs(dy) < 0.04) st.y = st.targetY;
+      root.style.transform = `translate3d(${st.x.toFixed(2)}px, ${st.y.toFixed(2)}px, 0)`;
+
+      // Direction-aware lean: tilts toward the side it is flying to.
+      const wantTilt = reduced ? 0 : clamp(dx * 0.52, -18, 18);
+      st.tilt += (wantTilt - st.tilt) * (reduced ? 1 : 1 - Math.exp(-dt / 0.11));
+
+      // Engine thrust: full while held, spools down over ~1s after release.
+      const wantPower = reduced ? 0 : st.dragging ? 1 : 0;
+      const tau = wantPower > st.power ? 0.1 : 0.24;
+      st.power += (wantPower - st.power) * (1 - Math.exp(-dt / tau));
+      if (wantPower === 0 && st.power < 0.01) st.power = 0;
+
+      const flying = st.power > 0.08;
+      if (flying !== root.classList.contains('is-flying')) root.classList.toggle('is-flying', flying);
+      if (st.tilt !== 0 || flying) stage.style.rotate = `${st.tilt.toFixed(2)}deg`;
+      if (flying || st.power > 0) root.style.setProperty('--jet', st.power.toFixed(3));
+
+      if (!reduced && st.power > 0.3 && particles) {
+        const now = performance.now();
+        const interval = 74 - st.power * 34;
+        if (now - st.lastParticle > interval) {
+          st.lastParticle = now;
+          spawnParticle();
+          if (st.power > 0.75 && Math.random() < 0.45) spawnParticle();
+        }
+      }
+
+      // Keep the speech bubble inside the viewport: flip it below the robot near the top edge.
+      if (bubbleRef.current) {
+        const rect = stage.getBoundingClientRect();
+        const below = rect.top < 196;
+        const current = root.dataset.bubblePos === 'below';
+        if (below !== current) root.dataset.bubblePos = below ? 'below' : 'above';
+      }
+
+      const settled =
+        !st.dragging &&
+        st.x === st.targetX &&
+        st.y === st.targetY &&
+        st.power === 0 &&
+        Math.abs(st.tilt) < 0.03;
+      if (settled) {
+        lastTick = 0;
+        stage.style.rotate = '';
+        root.style.setProperty('--jet', '0');
+        root.classList.remove('is-flying');
+        return;
+      }
+      st.raf = window.requestAnimationFrame(tick);
+    };
+
+    const wake = () => {
+      if (!st.raf) st.raf = window.requestAnimationFrame(tick);
+    };
+
+    const onPointerDown = (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (busyRef.current || st.dragging) return;
+      measure();
+      st.pointerId = event.pointerId;
+      st.startX = event.clientX;
+      st.startY = event.clientY;
+      st.originX = st.targetX = st.x;
+      st.originY = st.targetY = st.y;
+      st.moved = false;
+      try {
+        stage.setPointerCapture(event.pointerId);
+      } catch {
+        /* older browsers: dragging still works inside the stage */
+      }
+    };
+
+    const beginDrag = () => {
+      st.dragging = true;
+      st.moved = true;
+      draggingRef.current = true;
+      busyRef.current = true;
+      root.classList.add('is-dragging');
+      root.style.zIndex = '90';
+      wake();
+    };
+
+    const onPointerMove = (event) => {
+      if (st.pointerId === null || event.pointerId !== st.pointerId) return;
+      const rawX = event.clientX - st.startX;
+      const rawY = event.clientY - st.startY;
+      if (!st.dragging) {
+        if (Math.hypot(rawX, rawY) < 6) return;
+        beginDrag();
+      }
+      const bounds = viewportBounds();
+      st.targetX = clamp(st.originX + rawX, bounds.minX, bounds.maxX);
+      st.targetY = clamp(st.originY + rawY, bounds.minY, bounds.maxY);
+      wake();
+    };
+
+    const endDrag = (event) => {
+      if (st.pointerId === null) return;
+      if (event && event.pointerId !== st.pointerId) return;
+      const wasDrag = st.dragging;
+      st.pointerId = null;
+      st.dragging = false;
+      draggingRef.current = false;
+      busyRef.current = false;
+      root.classList.remove('is-dragging');
+      try {
+        stage.releasePointerCapture(event?.pointerId);
+      } catch {
+        /* ignore */
+      }
+      if (wasDrag) {
+        // Swallow the click that follows a drag so the disassembly animation does not fire.
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 90);
+        wake();
+      } else {
+        stage.style.rotate = '';
+      }
+    };
+
+    const onResize = () => {
+      if (st.pointerId !== null) return;
+      measure();
+      const bounds = viewportBounds();
+      st.targetX = clamp(st.targetX, bounds.minX, bounds.maxX);
+      st.targetY = clamp(st.targetY, bounds.minY, bounds.maxY);
+      wake();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden && st.pointerId !== null) endDrag(null);
+    };
+
+    stage.addEventListener('pointerdown', onPointerDown);
+    stage.addEventListener('pointermove', onPointerMove);
+    stage.addEventListener('pointerup', endDrag);
+    stage.addEventListener('pointercancel', endDrag);
+    stage.addEventListener('lostpointercapture', endDrag);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      stage.removeEventListener('pointerdown', onPointerDown);
+      stage.removeEventListener('pointermove', onPointerMove);
+      stage.removeEventListener('pointerup', endDrag);
+      stage.removeEventListener('pointercancel', endDrag);
+      stage.removeEventListener('lostpointercapture', endDrag);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (st.raf) window.cancelAnimationFrame(st.raf);
+      draggingRef.current = false;
+      stopEngineFx();
+    };
+  }, [reduced]);
+
   /* --------------------------------- disassembly -------------------------------- */
   const handleRobotClick = useCallback(() => {
+    // A drag just ended: swallow the trailing click and keep the robot where it landed.
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
     if (busyRef.current) return;
     const stage = stageRef.current;
     const svg = svgRef.current;
@@ -517,6 +794,8 @@ export default function RobotCompanion({ ready = true }) {
         data-testid="robot-body"
       >
         <span className="robot__aura" aria-hidden="true" />
+        <span className="robot__jet-glow" aria-hidden="true" />
+        <span className="robot__particles" ref={particlesLayerRef} aria-hidden="true" />
         <svg
           ref={svgRef}
           className="robot__svg"
@@ -568,6 +847,13 @@ export default function RobotCompanion({ ready = true }) {
               <stop offset="0" stopColor="#6fd6ff" stopOpacity="0.5" />
               <stop offset="1" stopColor="#6fd6ff" stopOpacity="0" />
             </radialGradient>
+            <linearGradient id="rbFlame" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#ffffff" />
+              <stop offset="0.18" stopColor="#b8f3ff" />
+              <stop offset="0.48" stopColor="#3fb2ff" stopOpacity="0.9" />
+              <stop offset="0.8" stopColor="#1a6bff" stopOpacity="0.45" />
+              <stop offset="1" stopColor="#0b3a9c" stopOpacity="0" />
+            </linearGradient>
             <filter id="rbGlow" x="-90%" y="-90%" width="280%" height="280%">
               <feGaussianBlur stdDeviation="2.2" result="blur" />
               <feMerge>
@@ -588,6 +874,32 @@ export default function RobotCompanion({ ready = true }) {
 
           {/* energy aura behind the shell */}
           <circle className="robot__halo" cx="100" cy="130" r="98" fill="url(#rbHalo)" />
+
+          {/* twin jetpack engines tucked behind the back — flames scale with the --jet thrust var */}
+          <g ref={jetsRef} className="robot__jets" aria-hidden="true">
+            <g className="robot__jet robot__jet--left" transform="rotate(-13 64 146)">
+              <rect x="53" y="126" width="22" height="29" rx="9" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.55" strokeWidth="1" />
+              <path d="M57 131 Q58.5 128 62 128" stroke="#e8f1f8" strokeWidth="1.6" strokeLinecap="round" opacity="0.6" fill="none" />
+              <circle cx="64" cy="138" r="3.6" fill="url(#rbCore)" filter="url(#rbGlow)" />
+              <rect x="56.5" y="151" width="15" height="7.5" rx="2.8" fill="url(#rbSilver)" stroke="#dbe6f1" strokeWidth="0.7" />
+              <rect x="58.5" y="157.5" width="11" height="3" rx="1.5" fill="#04090f" />
+              <g className="robot__flame">
+                <path className="robot__flame-body" d="M56 160 Q57 188 64 213 Q71 188 72 160 Q64 166 56 160 Z" fill="url(#rbFlame)" />
+                <path className="robot__flame-core" d="M60.2 161 Q60.8 181 64 198 Q67.2 181 67.8 161 Q64 164 60.2 161 Z" fill="#f2fdff" opacity="0.9" />
+              </g>
+            </g>
+            <g className="robot__jet robot__jet--right" transform="rotate(13 136 146)">
+              <rect x="125" y="126" width="22" height="29" rx="9" fill="url(#rbDark)" stroke="#7fb8ff" strokeOpacity="0.55" strokeWidth="1" />
+              <path d="M143 131 Q141.5 128 138 128" stroke="#e8f1f8" strokeWidth="1.6" strokeLinecap="round" opacity="0.6" fill="none" />
+              <circle cx="136" cy="138" r="3.6" fill="url(#rbCore)" filter="url(#rbGlow)" />
+              <rect x="128.5" y="151" width="15" height="7.5" rx="2.8" fill="url(#rbSilver)" stroke="#dbe6f1" strokeWidth="0.7" />
+              <rect x="130.5" y="157.5" width="11" height="3" rx="1.5" fill="#04090f" />
+              <g className="robot__flame">
+                <path className="robot__flame-body" d="M128 160 Q129 188 136 213 Q143 188 144 160 Q136 166 128 160 Z" fill="url(#rbFlame)" />
+                <path className="robot__flame-core" d="M132.2 161 Q132.8 181 136 198 Q139.2 181 139.8 161 Q136 164 132.2 161 Z" fill="#f2fdff" opacity="0.9" />
+              </g>
+            </g>
+          </g>
 
           {/* legs — chrome thigh, dark knee joint with silver cap, shin guard, boot */}
           <g ref={legLRef} data-part="legL" className="robot__part">

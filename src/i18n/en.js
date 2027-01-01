@@ -16,14 +16,10 @@ const en = {
   'nav.brandRole': 'Video Editor & Motion Designer',
   'nav.viewSite': 'View site',
 
-  'ui.lang': 'Language',
-  'ui.langSwitch': 'Switch language to Arabic',
   'ui.theme': 'Theme',
   'ui.themeSwitch': 'Switch colour theme',
   'ui.themeWarm': 'Current theme',
   'ui.themeBlue': 'Blue & Black',
-  'ui.toEnglish': 'English',
-  'ui.toArabic': 'العربية',
 
   'preloader.aria': 'Loading Omar Yasser portfolio',
   'preloader.portfolio': 'Portfolio',
@@ -260,7 +256,7 @@ const en = {
   'modal.hintM': 'mute',
   'modal.hintEsc': 'close',
 
-  'robot.aria': 'Companion robot — click to disassemble and rebuild',
+  'robot.aria': 'Companion robot — drag it anywhere to fly with the jetpack, click to disassemble and rebuild',
   'robot.guideAria': 'Robot guide message',
   'robot.close': 'Close guide message',
   'robot.replay': 'Replay section guide',

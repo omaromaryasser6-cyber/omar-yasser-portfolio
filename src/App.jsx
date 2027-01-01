@@ -21,6 +21,7 @@ import Motion from './sections/Motion';
 import Work from './sections/Work';
 import About from './sections/About';
 import Services from './sections/Services';
+import Testimonials from './sections/Testimonials';
 import Contact from './sections/Contact';
 import ContactForm from './sections/ContactForm';
 
@@ -92,6 +93,7 @@ function Experience() {
             <Work />
             <About />
             <Services />
+            <Testimonials />
             <Contact />
             <ContactForm />
           </main>
