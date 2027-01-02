@@ -44,8 +44,8 @@ export default function MagneticButton({
       onClick={handleClick}
       aria-label={ariaLabel}
       data-cursor="hover"
-      {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       {...rest}
+      {...(isExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
     >
       {iconPosition === 'left' && iconNode}
       <span className="btn__label">{children}</span>

@@ -3,6 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      Content-Security-Policy (meta-delivered; GitHub Pages cannot send custom response headers).
+      Allows only this origin's scripts (no inline script — see public/theme-init.js), bundled
+      fonts/styles, and media/storage traffic to Supabase + Tigris. Inline styles remain allowed
+      because React/Reveal set style attributes; no framing, plugins, or external scripts.
+      NOTE: frame-ancestors / HSTS / Permissions-Policy cannot be enforced via <meta> on GitHub
+      Pages — see SECURITY_AUDIT.md for the platform limitation and mitigations.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; media-src 'self' blob: https://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'"
+    />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
 
     <!-- Primary SEO -->
     <title>Omar Yasser | Video Editor &amp; Motion Graphics Designer</title>
@@ -14,18 +27,8 @@
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#0b0608" />
-    <!-- Pre-paint theme preference so there is no colour flash before React mounts.
-         The language switch was removed; the site is fixed to English/LTR. -->
-    <script>
-      (function () {
-        try {
-          var d = document.documentElement;
-          d.lang = 'en';
-          d.dir = 'ltr';
-          if (localStorage.getItem('oy-theme') === 'blue') d.setAttribute('data-theme', 'blue');
-        } catch (e) {}
-      })();
-    </script>
+    <!-- Pre-paint theme preference (external file so script-src 'self' needs no 'unsafe-inline'). -->
+    <script src="%BASE_URL%theme-init.js"></script>
     <!-- Google Search Console ownership verification (issued by Google for this exact URL-prefix property) -->
     <meta name="google-site-verification" content="fhcHSBVVxX3FR_SvCnUvyhu33ldvAQO4Z9KkBBdEu50" />
     <link rel="canonical" href="https://omaromaryasser6-cyber.github.io/omar-yasser-portfolio/" />

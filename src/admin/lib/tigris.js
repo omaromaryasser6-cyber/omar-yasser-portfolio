@@ -393,6 +393,15 @@ async function runSingle({ projectId, kind, resumeId, file, start, contentType, 
           signal,
           onProgress: (loaded, total) => onProgress(loaded / Math.max(1, total), loaded),
         });
+        // Server-side post-upload verification (real size <= limit, exact match with the
+        // declared size). During the rollout window an older deployed function may not
+        // know 'verify-upload' yet — only hard integrity codes abort the upload then.
+        try {
+          await tigrisApi('verify-upload', { key: start.key, expectedSize: file.size }, { signal });
+        } catch (verifyError) {
+          if (verifyError?.code === 'file_too_large' || verifyError?.code === 'size_mismatch') throw verifyError;
+          console.warn('[tigris] post-upload verification skipped:', verifyError?.message || verifyError);
+        }
         clearResume(resumeId);
         onProgress(1, file.size);
         return { key: start.key, url: start.publicUrl, size: file.size, mode: 'single', contentType };

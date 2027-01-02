@@ -5,6 +5,7 @@ import Reveal from '../components/ui/Reveal';
 import SmartVideo from '../components/ui/SmartVideo';
 import { SHOWREEL } from '../data/site';
 import { usePlayer } from '../context/PlayerContext';
+import { useShowreelVideo } from '../lib/siteContent';
 import { useUi } from '../context/UiContext';
 import usePrefersReducedMotion from '../hooks/usePrefersReducedMotion';
 import { gsap } from '../lib/gsap';
@@ -16,6 +17,20 @@ export default function Showreel() {
   const [hovered, setHovered] = useState(false);
   const frameRef = useRef(null);
   const reduced = usePrefersReducedMotion();
+  const adminReel = useShowreelVideo();
+  // Admin-managed showreel (Showreel Manager) wins when published; otherwise the bundled
+  // static file from src/data/site.js plays exactly as before. Same design either way.
+  const reel = adminReel?.videoUrl
+    ? {
+        ...SHOWREEL,
+        video: adminReel.videoUrl,
+        preview: adminReel.videoUrl,
+        poster: adminReel.posterUrl || SHOWREEL.poster,
+        orientation: adminReel.orientation || SHOWREEL.orientation,
+        isPlaceholder: false,
+      }
+    : SHOWREEL;
+  const isPortrait = reel.orientation === 'portrait';
 
   // Cinematic mask reveal for the large video frame.
   useLayoutEffect(() => {
@@ -38,7 +53,7 @@ export default function Showreel() {
     return () => ctx.revert();
   }, [reduced]);
 
-  const handleOpen = () => openVideo({ ...SHOWREEL, categoryLabel: t('showreel.label') });
+  const handleOpen = () => openVideo({ ...reel, categoryLabel: t('showreel.label') });
 
   const handleKeyDown = (event) => {
     if (event.key === 'Enter' || event.key === ' ') {
@@ -78,7 +93,7 @@ export default function Showreel() {
             <div className="showreel__meta">
               <span>{t('showreel.year')}</span>
               <i aria-hidden="true" />
-              <span>{SHOWREEL.isPlaceholder ? t('showreel.placeholderReel') : t('showreel.official')}</span>
+              <span>{reel.isPlaceholder ? t('showreel.placeholderReel') : t('showreel.official')}</span>
             </div>
           </Reveal>
         </div>
@@ -86,7 +101,7 @@ export default function Showreel() {
         <Reveal className="showreel__frame-wrap" y={46}>
           <div
             ref={frameRef}
-            className={`showreel__frame ${hovered ? 'is-hovered' : ''}`}
+            className={`showreel__frame ${isPortrait ? 'showreel__frame--portrait' : ''} ${hovered ? 'is-hovered' : ''}`}
             role="button"
             tabIndex={0}
             onClick={handleOpen}
@@ -98,8 +113,8 @@ export default function Showreel() {
             data-cursor-label={t('common.play')}
           >
             <SmartVideo
-              src={resolveMediaUrl(SHOWREEL.preview || SHOWREEL.video)}
-              poster={resolveMediaUrl(SHOWREEL.poster)}
+              src={resolveMediaUrl(reel.preview || reel.video)}
+              poster={resolveMediaUrl(reel.poster)}
               active={hovered}
               showBadge={false}
               className="showreel__video"
@@ -115,7 +130,7 @@ export default function Showreel() {
               <span className="showreel__tag">
                 <i aria-hidden="true" /> {t('showreel.tag')}
               </span>
-              {SHOWREEL.isPlaceholder && <span className="showreel__placeholder">{t('showreel.placeholder')}</span>}
+              {reel.isPlaceholder && <span className="showreel__placeholder">{t('showreel.placeholder')}</span>}
             </div>
 
             <div className="showreel__center">
@@ -128,7 +143,7 @@ export default function Showreel() {
             <div className="showreel__bottom">
               <div className="showreel__caption">
                 <strong>{t('showreel.caption')}</strong>
-                <span>{SHOWREEL.isPlaceholder ? t('showreel.comingSoon') : SHOWREEL.title}</span>
+                <span>{reel.isPlaceholder ? t('showreel.comingSoon') : reel.title}</span>
               </div>
               <span className="showreel__fullscreen">
                 {t('showreel.watchFullscreen')} <ArrowUpRight size={16} />
@@ -137,7 +152,7 @@ export default function Showreel() {
           </div>
         </Reveal>
 
-        {SHOWREEL.isPlaceholder && (
+        {reel.isPlaceholder && (
           <Reveal as="p" className="showreel__note" delay={0.08}>
             {t('showreel.notePrefix')}
             <code>public/assets/videos/showreel.mp4</code>

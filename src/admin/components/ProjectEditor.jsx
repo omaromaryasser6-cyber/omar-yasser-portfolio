@@ -28,6 +28,7 @@ import {
   compressionTargetsWithin,
   getCompressionTarget,
   needsCompressionForTarget,
+  ORIGINAL_TARGET,
   pickCompressionSettings,
   resolveAutoTargetBytes,
 } from '../lib/compress';
@@ -232,10 +233,11 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     headroomBytes: storedHeadroomBytes,
     maxBytes: MAX_COMPRESSION_TARGET_BYTES,
   });
-  const explicitTarget = compressTarget === AUTO_TARGET ? null : getCompressionTarget(compressTarget);
+  const isOriginalTarget = compressTarget === ORIGINAL_TARGET;
+  const explicitTarget = compressTarget === AUTO_TARGET || isOriginalTarget ? null : getCompressionTarget(compressTarget);
   const explicitTargetAllowed = Boolean(explicitTarget && explicitTarget.bytes <= MAX_COMPRESSION_TARGET_BYTES + 1);
   const chosenTargetBytes =
-    compressTarget === AUTO_TARGET ? autoTargetBytes : explicitTargetAllowed ? explicitTarget.bytes : null;
+    compressTarget === AUTO_TARGET ? autoTargetBytes : isOriginalTarget ? null : explicitTargetAllowed ? explicitTarget.bytes : null;
   const chosenTargetId =
     compressTarget === AUTO_TARGET ? targetIdForBytes(autoTargetBytes) : explicitTargetAllowed ? explicitTarget.id : null;
   const chosenTargetLabel = chosenTargetId
@@ -256,15 +258,15 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
     });
   }, [videoFile, videoMeta, chosenTargetBytes, contentInfo]);
 
-  // In Tigris mode nothing is compressed or blocked by compression limits; the original file is uploaded.
+  // Smart compression runs in BOTH storage modes: oversized clips are re-encoded in the
+  // browser (H.264 + AAC via lib/compress.js) before upload — to Supabase Storage or Tigris
+  // alike. Files already at/under the chosen target (or with Original selected) upload as-is.
   const chosenNeedsCompression = Boolean(
-    !TIGRIS_MODE && videoFile && chosenTargetBytes && needsCompressionForTarget(videoFile, chosenTargetBytes),
+    videoFile && chosenTargetBytes && needsCompressionForTarget(videoFile, chosenTargetBytes),
   );
-  const planRejected = Boolean(!TIGRIS_MODE && chosenNeedsCompression && compressionPlan && !compressionPlan.acceptable);
-  const compressionBlocked = Boolean(
-    !TIGRIS_MODE && chosenNeedsCompression && compressSupport && !compressSupport.supported,
-  );
-  const autoUnavailable = Boolean(!TIGRIS_MODE && videoFile && compressTarget === AUTO_TARGET && !autoTargetBytes);
+  const planRejected = Boolean(chosenNeedsCompression && compressionPlan && !compressionPlan.acceptable);
+  const compressionBlocked = Boolean(chosenNeedsCompression && compressSupport && !compressSupport.supported);
+  const autoUnavailable = Boolean(videoFile && compressTarget === AUTO_TARGET && !autoTargetBytes);
   const currentCompressionKey =
     videoFile && chosenTargetBytes ? compressionKeyFor(videoFile, chosenTargetBytes, contentTierKey) : '';
   const activeCompare =
@@ -327,27 +329,18 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       return;
     }
 
-    if (TIGRIS_MODE) {
-      // Tigris mode uploads the original file as-is (multipart for large clips): no in-browser
-      // compression, so WebCodecs is never required and the size ceiling is MAX_VIDEO_MB (500 MB).
-      setCompressSupport(null);
-    } else {
-      // Probe the local encoders once so the editor knows whether the comparison preview and
-      // smaller targets are available. A clip that already fits the Auto / upload limit still
-      // works in browsers without WebCodecs — only compression-dependent actions are blocked.
-      const support = await compressionSupport();
-      if (saving) return;
-      setCompressSupport(support);
-      if (file.size > MAX_COMPRESSION_TARGET_BYTES && !support?.supported) {
-        const limitText =
-          file.size > MAX_VIDEO_BYTES
-            ? `over the ${MAX_VIDEO_MB} MB upload limit`
-            : `larger than the ${formatBytes(MAX_COMPRESSION_TARGET_BYTES)} Auto compression target`;
-        setError(
-          `This video is ${formatBytes(file.size)}, ${limitText}, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export a smaller clip and try again.`,
-        );
-        return;
-      }
+    // Probe the local encoders once (both storage modes) so the editor knows whether the
+    // comparison preview and smaller targets are available. A clip that already fits the
+    // chosen target — or where the owner picks "Original" — still works in browsers without
+    // WebCodecs; only files that MUST be compressed to fit the upload limit are hard-blocked.
+    const support = await compressionSupport();
+    if (saving) return;
+    setCompressSupport(support);
+    if (file.size > MAX_VIDEO_BYTES && !support?.supported) {
+      setError(
+        `This video is ${formatBytes(file.size)}, over the ${MAX_VIDEO_MB} MB upload limit, and this browser cannot compress it locally (${support?.reason || 'WebCodecs is unavailable'}). Open the dashboard in Chrome or Edge on a computer, or export a smaller clip and try again.`,
+      );
+      return;
     }
 
     clearCompare();
@@ -388,7 +381,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         setDurationSeconds(Number(meta.duration.toFixed(2)));
       }
       setVideoMeta({ duration: meta.duration, width: meta.width, height: meta.height });
-      if (!TIGRIS_MODE && meta.width > 0 && meta.height > 0 && meta.duration > 0) startContentAnalysis(file);
+      if (meta.width > 0 && meta.height > 0 && meta.duration > 0) startContentAnalysis(file);
     } catch (err) {
       setError(err?.message || 'Could not read this video file.');
     } finally {
@@ -610,8 +603,16 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
 
       let targetBytes = chosenTargetBytes;
       let targetLabel = chosenTargetLabel || (targetBytes ? formatBytes(targetBytes) : '');
-      if (hasVideo && !TIGRIS_MODE) {
-        if (compressTarget === AUTO_TARGET) {
+      if (hasVideo) {
+        if (isOriginalTarget) {
+          targetBytes = null;
+          targetLabel = 'Original quality';
+          if (videoFile.size > MAX_VIDEO_BYTES) {
+            throw new Error(
+              `This original file is ${formatBytes(videoFile.size)}, over the ${MAX_VIDEO_MB} MB upload limit. Choose a compression target (up to ${formatBytes(MAX_COMPRESSION_TARGET_BYTES)}) or export a smaller clip.`,
+            );
+          }
+        } else if (compressTarget === AUTO_TARGET) {
           const headroom = currentUsage
             ? Math.max(0, currentUsage.remainingBytes - thumbBytes)
             : MAX_COMPRESSION_TARGET_BYTES;
@@ -632,7 +633,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
         }
       }
 
-      const willCompress = !TIGRIS_MODE && hasVideo && needsCompressionForTarget(videoFile, targetBytes);
+      const willCompress = hasVideo && targetBytes && needsCompressionForTarget(videoFile, targetBytes);
       const plan = willCompress
         ? pickCompressionSettings({
             width: videoMeta.width,
@@ -951,7 +952,7 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
       compareBusy ||
       compressionBlocked ||
       planRejected ||
-      (!TIGRIS_MODE && videoFile && !chosenTargetBytes && !autoUnavailable),
+      (videoFile && !isOriginalTarget && !chosenTargetBytes && !autoUnavailable),
   );
 
   return (
@@ -1022,18 +1023,9 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                     </span>
                     <strong>Drop a video here or choose a file</strong>
                     <span>
-                      {TIGRIS_MODE ? (
-                        <>
-                          MP4 (H.264), WebM or MOV · up to {MAX_VIDEO_MB} MB · uploaded directly to Tigris through the
-                          secure storage API (large clips upload in parts and can be resumed) · cover frame captured
-                          automatically
-                        </>
-                      ) : (
-                        <>
-                          MP4 (H.264) recommended · up to {MAX_SOURCE_VIDEO_MB} MB source · clips over {MAX_VIDEO_MB} MB
-                          are compressed automatically before upload · cover frame captured automatically
-                        </>
-                      )}
+                      MP4 (H.264), WebM or MOV · up to {MAX_SOURCE_VIDEO_MB} MB source · clips larger than your
+                      compression target are compressed automatically in the browser (H.264 + AAC) before upload to{' '}
+                      {TIGRIS_MODE ? 'Tigris' : 'Supabase Storage'} · cover frame captured automatically
                     </span>
                   </div>
                 )}
@@ -1071,13 +1063,12 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
               )}
               {videoFile && TIGRIS_MODE && (
                 <p className="adm-hint" data-testid="tigris-upload-note">
-                  <Check size={13} aria-hidden="true" /> “{videoFile.name}” ({formatBytes(videoFile.size)}) will be
-                  uploaded to Tigris as-is — no browser compression, so the original quality is kept. Files over 16 MB
-                  are split into parts automatically; if the connection drops, press Save again to resume from the last
-                  completed part.
+                  <Check size={13} aria-hidden="true" /> “{videoFile.name}” ({formatBytes(videoFile.size)}) — the copy
+                  that matches your compression target below is uploaded to Tigris (split into parts automatically for
+                  large files; if the connection drops, press Save again to resume from the last completed part).
                 </p>
               )}
-              {videoFile && !TIGRIS_MODE && (
+              {videoFile && (
                 <div className="adm-compress" data-testid="compress-panel">
                   <div className="adm-compress__head">
                     <label className="adm-label" htmlFor="compress-target">
@@ -1105,6 +1096,9 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                           {target.label}
                         </option>
                       ))}
+                      <option value={ORIGINAL_TARGET}>
+                        Original quality — upload untouched (up to {MAX_VIDEO_MB} MB)
+                      </option>
                     </select>
                     {contentBusy ? (
                       <span className="adm-drop__busy" data-testid="compress-analyzing">
@@ -1117,6 +1111,14 @@ export default function ProjectEditor({ project, items, onClose, onSaved }) {
                       </span>
                     ) : null}
                   </div>
+
+                  {isOriginalTarget && (
+                    <p className="adm-hint" data-testid="compress-original-note">
+                      Original quality selected — “{videoFile.name}” ({formatBytes(videoFile.size)}) uploads exactly as
+                      chosen (same resolution, bitrate and audio), up to the {MAX_VIDEO_MB} MB limit. Larger files
+                      need a compression target above.
+                    </p>
+                  )}
 
                   {autoUnavailable && (
                     <p className="adm-alert adm-alert--error adm-compress__warn" role="alert" data-testid="compress-warning">

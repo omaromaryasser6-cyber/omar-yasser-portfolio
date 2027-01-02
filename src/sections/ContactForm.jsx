@@ -324,6 +324,7 @@ export default function ContactForm() {
                     value={values.message}
                     onChange={updateField('message')}
                     placeholder={t('contactForm.messagePh')}
+                    maxLength={LIMITS.messageMax}
                     disabled={sending}
                     aria-invalid={Boolean(fieldErrors.message)}
                     aria-describedby={fieldErrors.message ? 'cform-message-err' : undefined}

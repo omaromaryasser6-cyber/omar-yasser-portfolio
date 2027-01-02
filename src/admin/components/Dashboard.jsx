@@ -31,6 +31,7 @@ import { formatBytes } from '../lib/upload';
 import ProjectEditor from './ProjectEditor';
 import StoragePanel from './StoragePanel';
 import HeroVideoPanel from './HeroVideoPanel';
+import ShowreelPanel from './ShowreelPanel';
 import TestimonialsPanel from './TestimonialsPanel';
 import MessagesPanel from './MessagesPanel';
 import ReelsOrderPanel from './ReelsOrderPanel';
@@ -562,7 +563,7 @@ export default function Dashboard({ user, onSignOut }) {
                 </span>
               )}
             </button>
-            <a className="adm-btn adm-btn--ghost adm-btn--sm" href={BASE} target="_blank" rel="noreferrer">
+            <a className="adm-btn adm-btn--ghost adm-btn--sm" href={BASE} target="_blank" rel="noopener noreferrer">
               <ExternalLink size={14} /> <span>View site</span>
             </a>
             <span className="adm-user" title={user?.email || ''}>
@@ -672,6 +673,8 @@ export default function Dashboard({ user, onSignOut }) {
         />
 
         <HeroVideoPanel pushToast={pushToast} />
+
+        <ShowreelPanel pushToast={pushToast} />
 
         <TestimonialsPanel pushToast={pushToast} />
 

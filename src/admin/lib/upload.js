@@ -6,9 +6,11 @@ import { TIGRIS_MAX_VIDEO_MB, TIGRIS_MODE } from './provider';
  * Media helpers for the admin dashboard: validation, metadata probing, poster capture
  * and direct uploads to Supabase Storage with real progress events.
  *
- * In Tigris mode (VITE_STORAGE_PROVIDER=tigris) videos are not compressed in the browser
- * and the direct-upload limit comes from VITE_TIGRIS_MAX_VIDEO_MB (default 500 MB); the
- * actual upload goes through lib/tigris.js. Thumbnails can still use uploadToStorageWithRetry.
+ * In Tigris mode (VITE_STORAGE_PROVIDER=tigris) the direct-upload limit comes from
+ * VITE_TIGRIS_MAX_VIDEO_MB (default 500 MB) and the actual upload goes through
+ * lib/tigris.js. Browser compression (lib/compress.js) runs in BOTH modes now: the admin
+ * picks a target (default Auto), oversized clips are re-encoded locally first, and only
+ * the compressed copy is uploaded. Thumbnails can still use uploadToStorageWithRetry.
  */
 
 export const MAX_VIDEO_MB = TIGRIS_MODE
@@ -16,14 +18,16 @@ export const MAX_VIDEO_MB = TIGRIS_MODE
   : Math.max(1, Number(import.meta.env.VITE_MAX_VIDEO_MB) || 50);
 export const MAX_IMAGE_MB = Math.max(1, Number(import.meta.env.VITE_MAX_IMAGE_MB) || 10);
 /**
- * Largest source clip the dashboard accepts. Anything above MAX_VIDEO_MB is compressed in the
- * browser first (see lib/compress.js), so editors can pick a 100–300 MB export straight from
- * their editing software instead of re-exporting by hand. Default: 1 GB.
- * With Tigris there is no in-browser compression step: clips up to MAX_VIDEO_MB upload directly.
+ * Largest source clip the dashboard accepts. Anything above the chosen compression target is
+ * re-encoded in the browser first (see lib/compress.js), so editors can pick a 100–300 MB
+ * export straight from their editing software instead of re-exporting by hand. Default: 1 GB.
+ * Applies in both storage modes: in Tigris mode a source over MAX_VIDEO_MB (500 MB) is only
+ * accepted when it will be compressed down to the target before upload.
  */
-export const MAX_SOURCE_VIDEO_MB = TIGRIS_MODE
-  ? MAX_VIDEO_MB
-  : Math.max(MAX_VIDEO_MB, Number(import.meta.env.VITE_MAX_SOURCE_VIDEO_MB) || 1024);
+export const MAX_SOURCE_VIDEO_MB = Math.max(
+  MAX_VIDEO_MB,
+  Number(import.meta.env.VITE_MAX_SOURCE_VIDEO_MB) || 1024,
+);
 
 export const MAX_VIDEO_BYTES = MAX_VIDEO_MB * 1024 * 1024;
 export const MAX_SOURCE_VIDEO_BYTES = MAX_SOURCE_VIDEO_MB * 1024 * 1024;
@@ -62,7 +66,9 @@ export function formatDurationLabel(totalSeconds) {
 }
 
 export function safeFileName(name = 'file') {
-  const ext = extensionOf(name);
+  // Extension is sanitized too (alphanumerics only, capped) so a crafted name like
+  // "x.mp4/../../evil" can never smuggle separators or dots into a storage path.
+  const ext = extensionOf(name).replace(/[^a-z0-9]/g, '').slice(0, 8);
   const base = name
     .replace(/\.[^.]+$/, '')
     .toLowerCase()
@@ -72,16 +78,29 @@ export function safeFileName(name = 'file') {
   return `${base || 'file'}${ext ? `.${ext}` : ''}`;
 }
 
+const GENERIC_MIME = new Set(['', 'application/octet-stream']);
+
+/**
+ * Extension AND declared MIME must agree (an empty/octet-stream MIME is tolerated for clips
+ * re-exported by tools that don't set one, but a contradictory MIME — e.g. text/html on a
+ * file named .mp4 — is rejected). Server-side checks (Edge Function + bucket mime allows)
+ * remain the authoritative boundary; this keeps hostile files out of the upload pipeline.
+ */
+function typeMatches(file, types, exts) {
+  if (!exts.includes(extensionOf(file.name))) return false;
+  const mime = fileType(file);
+  return GENERIC_MIME.has(mime) || types.includes(mime);
+}
+
 /** Returns an error string, or null when the video is acceptable. */
 export function validateVideoFile(file) {
   if (!file) return 'Choose a video file.';
-  const okType = VIDEO_TYPES.includes(fileType(file)) || VIDEO_EXT.includes(extensionOf(file.name));
-  if (!okType) return 'Unsupported video type. Upload an MP4 (H.264), WebM or MOV file.';
+  if (!typeMatches(file, VIDEO_TYPES, VIDEO_EXT)) {
+    return 'Unsupported video type. Upload an MP4 (H.264), WebM or MOV file.';
+  }
   if (file.size <= 0) return 'This video file is empty. Choose a playable MP4, WebM or MOV clip.';
   if (file.size > MAX_SOURCE_VIDEO_BYTES) {
-    return TIGRIS_MODE
-      ? `This video is ${formatBytes(file.size)}. Tigris uploads accept clips up to ${MAX_VIDEO_MB} MB — trim it or export a smaller file and try again.`
-      : `This video is ${formatBytes(file.size)}. Source clips up to ${MAX_SOURCE_VIDEO_MB} MB are accepted (videos over ${MAX_VIDEO_MB} MB are compressed in the browser before upload) — trim it or export a smaller file and try again.`;
+    return `This video is ${formatBytes(file.size)}. Source clips up to ${MAX_SOURCE_VIDEO_MB} MB are accepted (videos over ${MAX_VIDEO_MB} MB are compressed in the browser before upload) — trim it or export a smaller file and try again.`;
   }
   return null;
 }
@@ -89,8 +108,10 @@ export function validateVideoFile(file) {
 /** Returns an error string, or null when the image is acceptable. */
 export function validateImageFile(file) {
   if (!file) return 'Choose an image file.';
-  const okType = IMAGE_TYPES.includes(fileType(file)) || IMAGE_EXT.includes(extensionOf(file.name));
-  if (!okType) return 'Unsupported image type. Use WebP, JPG, PNG or AVIF.';
+  if (!typeMatches(file, IMAGE_TYPES, IMAGE_EXT)) {
+    return 'Unsupported image type. Use WebP, JPG, PNG or AVIF.';
+  }
+  if (!file.size || file.size <= 0) return 'This image file is empty. Choose a readable WebP, JPG, PNG or AVIF image.';
   if (file.size > MAX_IMAGE_MB * 1024 * 1024) {
     return `This image is ${formatBytes(file.size)}. The limit is ${MAX_IMAGE_MB} MB — compress it to WebP or JPG first.`;
   }

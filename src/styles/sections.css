@@ -465,6 +465,17 @@
   object-fit: cover;
 }
 
+/* Admin-uploaded portrait (9:16) showreel: tall centred frame, video contained uncropped. */
+.showreel__frame--portrait {
+  aspect-ratio: 9 / 16;
+  max-width: 430px;
+  margin-inline: auto;
+}
+
+.showreel__frame--portrait .showreel__video .smart-video__el {
+  object-fit: contain;
+}
+
 .showreel__shade {
   position: absolute;
   inset: 0;

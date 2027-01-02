@@ -544,6 +544,15 @@
     object-fit: cover;
   }
 
+  .showreel__frame--portrait {
+    aspect-ratio: 9 / 16;
+    max-width: 330px;
+  }
+
+  .showreel__frame--portrait .showreel__video .smart-video__el {
+    object-fit: contain;
+  }
+
   .showreel__play {
     width: 58px;
     height: 58px;

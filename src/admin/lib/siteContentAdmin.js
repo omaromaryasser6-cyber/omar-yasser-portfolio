@@ -10,6 +10,7 @@ import { describeError } from './adminApi';
  */
 
 export const HERO_SETTING_KEY = 'hero_video';
+export const SHOWREEL_SETTING_KEY = 'showreel_video';
 
 /* --------------------------------- hero video --------------------------------- */
 
@@ -37,6 +38,34 @@ export async function saveHeroVideoSetting(value) {
 export async function clearHeroVideoSetting() {
   const { error } = await supabase.from('app_settings').delete().eq('key', HERO_SETTING_KEY);
   if (error) throw new Error(describeError(error, 'Could not reset the hero video.'));
+}
+
+/* -------------------------------- showreel video -------------------------------- */
+
+export async function getShowreelSetting() {
+  const { data, error } = await supabase
+    .from('app_settings')
+    .select('key,value,updated_at')
+    .eq('key', SHOWREEL_SETTING_KEY)
+    .maybeSingle();
+  if (error) throw new Error(describeError(error, 'Could not load the showreel setting.'));
+  const value = data?.value && typeof data.value === 'object' ? data.value : {};
+  return { ...value, updated_at: data?.updated_at || value.updated_at || null };
+}
+
+export async function saveShowreelSetting(value) {
+  const { data, error } = await supabase
+    .from('app_settings')
+    .upsert({ key: SHOWREEL_SETTING_KEY, value }, { onConflict: 'key' })
+    .select('key,value,updated_at')
+    .single();
+  if (error) throw new Error(describeError(error, 'Could not publish the showreel video.'));
+  return data;
+}
+
+export async function clearShowreelSetting() {
+  const { error } = await supabase.from('app_settings').delete().eq('key', SHOWREEL_SETTING_KEY);
+  if (error) throw new Error(describeError(error, 'Could not reset the showreel video.'));
 }
 
 /* -------------------------------- testimonials -------------------------------- */

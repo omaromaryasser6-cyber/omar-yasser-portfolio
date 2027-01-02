@@ -3,6 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- CSP (meta-delivered on GitHub Pages): same trusted hosts as the public site.
+         No-referrer keeps admin URLs/params out of outbound requests. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; media-src 'self' blob: https://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://t3.storage.dev https://*.t3.storage.dev https://*.t3.tigrisfiles.io; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <meta name="theme-color" content="#0b0608" />
     <meta name="description" content="Private administration area for Omar Yasser's portfolio." />

@@ -433,7 +433,9 @@ function extensionForContentType(contentType: string): string {
 function makeKey(kind: string, projectId: string, fileName: string, contentType?: string): string {
   const prefix = kind === 'video' ? VIDEO_PREFIX : THUMB_PREFIX;
   const fallbackExt = contentType ? extensionForContentType(contentType) : 'bin';
-  const random = (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replace(/-/g, '').slice(0, 12);
+  // Full UUID entropy (32 hex chars): object keys are capability-bearing for the public
+  // /media route, so they must stay unguessable even when the timestamp is known.
+  const random = (typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`).replace(/-/g, '');
   return `${prefix}${projectId}/${Date.now()}-${random}-${safeName(fileName, fallbackExt)}`;
 }
 
@@ -609,7 +611,68 @@ async function actionCompleteUpload(cfg: AppConfig, body: any): Promise<any> {
     const info = s3ErrorInfo(text);
     throw new HttpError(502, `Could not finish the multipart upload${info.code ? ` (${info.code})` : ''}.`, info.code || 'complete_failed');
   }
+  // Post-upload integrity check: the browser declares the size at start-upload, but the
+  // actual bytes arrive via presigned URLs. Verify the assembled object really respects
+  // the server-side limit; delete and reject it if it does not.
+  await assertObjectWithinLimit(cfg, key);
   return { ok: true, key, uploadId, etag: quoteEtag(xmlTag(text, 'ETag')), url: await objectUrl(cfg, key) };
+}
+
+/**
+ * HEAD the just-uploaded object and enforce the server-side size limit for its kind.
+ * On violation the object is deleted and a 413 is raised. If HEAD itself fails we log and
+ * let the upload stand (fail-open for availability; the presigned URLs already constrained
+ * what could be written, and a HEAD outage must not break every legitimate upload).
+ */
+async function assertObjectWithinLimit(cfg: AppConfig, key: string): Promise<number | null> {
+  let head: Response;
+  try {
+    head = await s3Fetch(cfg.s3, 'HEAD', `/${key}`);
+  } catch (error) {
+    console.error(`[${SERVICE}] post-upload HEAD failed for ${key}`, error instanceof Error ? error.message : String(error));
+    return null;
+  }
+  if (!head.ok) {
+    console.error(`[${SERVICE}] post-upload HEAD returned ${head.status} for ${key}`);
+    return null;
+  }
+  const size = Number(head.headers.get('content-length') || '');
+  if (!Number.isFinite(size) || size < 0) return null;
+  const limit = key.startsWith(VIDEO_PREFIX) ? cfg.maxVideoBytes : cfg.maxImageBytes;
+  if (size > limit) {
+    await s3Fetch(cfg.s3, 'DELETE', `/${key}`).catch(() => null);
+    throw new HttpError(
+      413,
+      `Uploaded object is ${Math.round(size / MB)} MB, over the ${Math.round(limit / MB)} MB server limit. It was deleted.`,
+      'file_too_large',
+    );
+  }
+  return size;
+}
+
+/**
+ * Single-part uploads PUT directly to a presigned URL with no server callback, so the
+ * browser calls this right after the PUT: the object must exist, respect the size limit,
+ * and (when the client declares expectedSize) match it exactly. Violations are deleted.
+ */
+async function actionVerifyUpload(cfg: AppConfig, body: any): Promise<any> {
+  const key = body.key;
+  if (!isSafeMediaKey(key)) throw new HttpError(400, 'Invalid object key.', 'invalid_key');
+  const expected = Number(body.expectedSize);
+  const size = await assertObjectWithinLimit(cfg, key);
+  if (size === null) {
+    // assertObjectWithinLimit only returns null when HEAD failed and it already logged;
+    // distinguish "missing object" (real problem) from a transient HEAD error by probing again.
+    const head = await s3Fetch(cfg.s3, 'HEAD', `/${key}`).catch(() => null);
+    if (!head || !head.ok) throw new HttpError(400, 'Uploaded object could not be verified. Upload it again.', 'verify_failed');
+    const retrySize = Number(head.headers.get('content-length') || '');
+    if (!Number.isFinite(retrySize)) throw new HttpError(400, 'Uploaded object could not be verified. Upload it again.', 'verify_failed');
+  }
+  if (Number.isFinite(expected) && expected > 0 && size !== null && Math.abs(size - expected) > 0) {
+    await s3Fetch(cfg.s3, 'DELETE', `/${key}`).catch(() => null);
+    throw new HttpError(400, 'Uploaded object size does not match the declared size. It was deleted.', 'size_mismatch');
+  }
+  return { ok: true, key, size };
 }
 
 async function actionAbortUpload(cfg: AppConfig, body: any): Promise<any> {
@@ -1075,6 +1138,8 @@ export async function handler(req: Request): Promise<Response> {
         return json({ ok: true, ...(await actionListParts(cfg, body)) }, 200, headers);
       case 'complete-upload':
         return json(await actionCompleteUpload(cfg, body), 200, headers);
+      case 'verify-upload':
+        return json(await actionVerifyUpload(cfg, body), 200, headers);
       case 'abort-upload':
         return json(await actionAbortUpload(cfg, body), 200, headers);
       case 'delete-objects':
