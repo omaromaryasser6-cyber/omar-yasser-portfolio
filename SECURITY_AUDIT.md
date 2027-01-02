@@ -178,15 +178,16 @@
 - **Auth ← Rate Limits (بند يدوي متبقٍ):** تأكد أن حدود محاولات تسجيل الدخول مفعّلة بالقيم الافتراضية على الأقل — إعداد على مستوى المشروع من لوحة Supabase.
 - **Auth ← Providers/CAPTCHA (اختياري، موصى به):** فعّل hCaptcha/Turnstile لحماية تسجيل الدخول ونموذج الرسائل من البوتات (يتطلب تعديل كود بسيط في Login/ContactForm بعد التفعيل — اطلب مني أنفّذه لك).
 
-### 8.4 حماية Tigris إضافية (موصى بها)
+### 8.4 حماية Tigris — ✅ Soft Delete مفعّل (2027-01-02)
 
-- **تفعيل Soft Delete** على بكت `omar-yasser-portfolio-videos` (لوحة Tigris ← Bucket Settings ← Data Management ← Enable Soft Delete، احتفاظ 7 أيام على الأقل): أي حذف مستقبلي لأي ملف (حتى بالخطأ أو بسكربت) هيبقى قابلاً للاسترجاع من تبويب **Deleted files**. هذا درس مباشر من حادثة أثناء الفحص: تفعيله بيمنع أي فقدان دائم مستقبلاً.
+**تم التفعيل عبر لوحة تحكم Tigris في متصفح المستخدم:** Bucket `omar-yasser-portfolio-videos` ← Settings ← Data management ← مفتاح **Enable soft delete** ← Retention **30 يوماً** ← Update.
 
-**⛔ تمت المحاولة برمجياً وفشلت بسبب قيد المنصة (موثق):**
-- عبر `@tigrisdata/storage` الرسمي: `updateBucket(...)` ردّت `Session token or credentials are required` — عمليات الإدارة في Tigris تتطلب Session Token من جلسة لوحة التحكم، ومفاتيح البيانات (S3) لا تكفي.
-- عبر S3 الخام: هيدر `X-Tigris-Soft-Delete` على PUT Bucket بيعالج كـ **إنشاء** بكت وردّ 409 `BucketAlreadyExists` (الهيدر للإنشاء فقط حسب الوثائق).
-- قراءة الحالة الحالية موثقة: `softDelete: {enabled: false}` على البكت.
-- **الخطوة المتبقية منك (~30 ثانية):** Tigris Dashboard ← `omar-yasser-portfolio-videos` ← **Settings ← Data Management ← Enable Soft Delete** مع Retention ‏**30 يوماً**.
+التحقق الخادمي عبر `@tigrisdata/storage` `getBucketInfo`:
+`settings.softDelete = {"enabled":true,"retentionDays":30}`.
+
+أي حذف مستقبلي لأي ملف (حتى بالخطأ أو بسكربت) يبقى قابلاً للاسترجاع من تبويب **Deleted** في الكونسول لمدة 30 يوماً.
+
+> ملاحظة تقنية: محاولات التفعيل بالـ API بمفاتيح S3 وحدها فشلت كما هو موثق في إصدار سابق من هذا التقرير (عمليات إدارة البكت تتطلب جلسة الكونسول)؛ التفعيل النهائي تم من واجهة الكونسول نفسها بعد تسجيل المالك دخوله.
 
 ### 8.5 هيدرز أمان كاملة
 

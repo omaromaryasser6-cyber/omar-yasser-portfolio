@@ -64,7 +64,7 @@
 
 - [x] تطبيق `supabase/migrations/20270102_security_hardening.sql` — ✅ تم 2027-01-02 مع نسخ احتياطي كامل قبل التطبيق والتحقق من السياسات والقيود والأعداد (انظر SECURITY_AUDIT §8.1)
 - [x] نشر Edge Function المحدثة `tigris-api` (§8.2) — ✅ نُشرت الإصدار 5 عبر جلسة اللوحة والـ Management API، والتحقق الحي نجح
-- [ ] تفعيل Soft Delete على بكت Tigris (§8.4) — ⏳ جارٍ عبر متصفح المستخدم (console.storage.dev)؛ بديل يدوي: Bucket Settings → Data Management
+- [x] تفعيل Soft Delete على بكت Tigris (§8.4) — ✅ مفعّل 30 يوماً ومتحقق منه خادمياً `{enabled:true,retentionDays:30}`
 - [x] إلغاء التوكن المؤقت `tigris-deploy-temp` (§8.3) — ✅ أُلغي (id 8500762) والقائمة فارغة
 - [ ] (اختياري) CAPTCHA لصفحة الدخول ونموذج الرسائل (§8.3)
 - [ ] (اختياري) هيدرز كاملة عبر Cloudflare (غير ممكن على نطاق `*.github.io` — يتطلب دومين خاص خلف Cloudflare) (§8.5)
