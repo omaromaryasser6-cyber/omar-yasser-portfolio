@@ -137,6 +137,7 @@
 | `upgrade-showreel-e2e.mjs` (طولي/عرضي/استبدال/حذف/فولباك) | **16/16** |
 | `tigris-project-compress-check.mjs` (ضغط المشاريع في وضع Tigris، بدون حفظ) | **7/7** |
 | `anon-probes.mjs` (صلاحيات زائر عادي — قراءة + رفض كتابات + رفض RPC honeypot + رفض Edge بلا توكن) | **10/10** |
+| تطبيق `20270102_security_hardening.sql` على الإنتاج + تحقق السياسات/القيود/الأعداد + anon Storage list صار `[]` + ريجريشن لايف | **مطبق ومتحقق — 27/27** |
 | `upgrade-admin-e2e.mjs` | 63/63 قبل إضافة Showreel؛ وبعدها أُضيف حارس Pre-state يمنع التشغيل فوق محتوى حقيقي، فتم إيقافه بأمان عند وجود الهيرو الحقيقي (المحتوى سليم) |
 
 > **تنبيه تشغيل (مهم):** أثناء إعادة الاختبار، سكربتات E2E القديمة كانت بتعمل تنضيفاً شاملاً على نفس قاعدة البيانات الحية. لمنع تكرار حذف أي محتوى حقيقي، أُضيف حارس Pre-state لكل السكربتات الثلاثة: لو وجد هيرو/شهادات/شورييل منشور مسبقاً، السكربت بيوقف فوراً قبل أي تعديل وتنضيفه لا يمس إلا الصفوف/الملفات اللي أنشأها هو.
@@ -147,30 +148,48 @@
 
 ### 8.1 تطبيق Migration تقوية قاعدة البيانات — `supabase/migrations/20270102_security_hardening.sql`
 
-الملف موجود في الريبو (غير مدمر، قابل لإعادة التشغيل). تعذّر تطبيقه آلياً من بيئة عملي (لا اتصال مباشر بالـ pooler من هنا)، فهذه خطواتك (دقيقتين):
+**✅ تم التطبيق والتحقق (2027-01-02):** تم الاتصال بقاعدة البيانات عبر الـ pooler (`aws-1-eu-west-1:6543`) بعد تصحيح صيغة اسم الهوست، وتم:
 
-1. افتح Supabase Dashboard للمشروع `qgdtwwkaaottbinokoqn` ← **SQL Editor**.
-2. الصق محتوى `supabase/migrations/20270102_security_hardening.sql` بالكامل واضغط **Run**. (القيود مبنية على أطوال بيانات حقيقية تم قياسها: أطول وصف 161 حرف، أطول URL ‏184 حرف — القيود المضافة أوسع بهامش كبير فمش هتفشل على بيانات حالية.)
-3. تحقق اختياري: الجدول `pg_policies` فيه `Public can read presentation settings` بدل القديمة، و`Admins can list project media` على `storage.objects`.
-4. تأثير متوقع: قائمة ملفات الـ Storage API للزوار العاديين هتبقى فاضية (الموقع العام بيستخدم روابط ملفات مباشرة فمش هيتأثر)، وقراءة `app_settings` العامة هتقتصر على مفتاحي العرض.
+1. أخذ نسخة احتياطية كاملة (JSON) لكل الجداول قبل أي تغيير في:
+   `C:\Users\AlBoTolA\AppData\Local\Temp\opencode\pw\backups\security-2027-01-02T01-59-43-040Z`
+   (الأعداد وقتها: projects=19, app_settings=1, testimonials=0, contact_messages=0, admin_users=1, storage_migrations=2).
+2. تطبيق الملف كاملاً داخل Transaction واحدة بنجاح.
+3. التحقق المستقل من `pg_policies` والقيود والأعداد (كلها مطابقة)، ومن حيّ الموقع:
+   - سياسة `app_settings` الجديدة: `key IN ('hero_video','showreel_video')` فقط.
+   - سياسة `storage.objects` للقراءة: `authenticated + is_admin()` فقط.
+   - فحص anon بعد التطبيق: تعداد Storage رجع `[]` (كان بيعدّد المجلدات قبلها)، والموقع العام لسه بيحمّل كل الميديا (ريجريشن لايف 27/27).
+
+لا إجراء متبقي منك على هذا البند.
 
 ### 8.2 نشر نسخة Edge Function المحدثة `tigris-api`
 
 التعديلات (SEC-06: تحقق الحجم بعد الرفع + `verify-upload` + إنتروبيا المفاتيح) موجودة في `supabase/functions/tigris-api/index.ts`، والفرونت متوافق خلفياً مع النسخة القديمة لحين النشر (لا حاجة لنشر فوري، لكن التحقق الإضافي بيشتغل بعد النشر فقط).
 
-- عبر CLI (لو عندك Supabase Access Token):
+**⛔ محظور من بيئة الوكيل (تمت المحاولة والتوثيق):** نشر الـ Edge Functions عبر Management API يتطلب Personal Access Token (`sbp_...`) على مستوى الحساب. المفتاح المتاح في البيئة هو Data API key (`sb_secret_...`) وبيترفض من الـ Management API بـ 401 `JWT could not be decoded` (تم التحقق حياً على `GET /projects/{ref}/functions`). لا يوجد أي `sbp_` token في ملفات البيئة، ومشاركة التوكنات الشخصية مع أي أداة ممارسة سيئة أمنياً — فالنشر هيكون بإحدى الطرق الآتية منك (دقيقة واحدة):
+
+- من الـ Dashboard: **Edge Functions ← `tigris-api` ← Deploy a new version** وارفع الملفين `supabase/functions/tigris-api/index.ts` و`sigv4.ts` من الريبو.
+- أو عبر CLI بعد `supabase login` بحسابك:
   `supabase functions deploy tigris-api --project-ref qgdtwwkaaottbinokoqn`
-- أو من الـ Dashboard: Edge Functions ← `tigris-api` ← Deploy a new version وارفع الملفين `index.ts` و`sigv4.ts`.
+- أو (الأسهل مستقبلاً): فعّل **GitHub Integration** من لوحة Supabase لربط الريبو، فيُنشَر الـ function تلقائياً مع كل Push.
 
 ### 8.3 إعدادات لوحة Supabase (Auth)
 
+**⛔ نفس قيد 8.2:** هذه الإعدادات على مستوى الحساب/المشروع وتتطلب Personal Access Token (`sbp_`) غير المتاح للوكيل (401 موثّق أعلاه). الخطوات منك (دقائق):
+
 - **Auth ← Rate Limits:** تأكد أن حدود محاولات تسجيل الدخول مفعّلة بالقيم الافتراضية على الأقل.
 - **Auth ← Providers/CAPTCHA (اختياري، موصى به):** فعّل hCaptcha/Turnstile لحماية تسجيل الدخول ونموذج الرسائل من البوتات (يتطلب تعديل كود بسيط في Login/ContactForm بعد التفعيل — اطلب مني أنفّذه لك).
-- **إلغاء التوكن المؤقت `tigris-deploy-temp`:** من Supabase Dashboard ← Account ← Access Tokens (متبقي من إعداد Tigris — ألغِه متى انتهيت منه).
+- **إلغاء التوكن المؤقت `tigris-deploy-temp`:** افتح
+  <https://supabase.com/dashboard/account/tokens> ← ابحث عن `tigris-deploy-temp` ← **Revoke** (متبقي من إعداد Tigris — ألغِه متى انتهيت منه).
 
 ### 8.4 حماية Tigris إضافية (موصى بها)
 
 - **تفعيل Soft Delete** على بكت `omar-yasser-portfolio-videos` (لوحة Tigris ← Bucket Settings ← Data Management ← Enable Soft Delete، احتفاظ 7 أيام على الأقل): أي حذف مستقبلي لأي ملف (حتى بالخطأ أو بسكربت) هيبقى قابلاً للاسترجاع من تبويب **Deleted files**. هذا درس مباشر من حادثة أثناء الفحص: تفعيله بيمنع أي فقدان دائم مستقبلاً.
+
+**⛔ تمت المحاولة برمجياً وفشلت بسبب قيد المنصة (موثق):**
+- عبر `@tigrisdata/storage` الرسمي: `updateBucket(...)` ردّت `Session token or credentials are required` — عمليات الإدارة في Tigris تتطلب Session Token من جلسة لوحة التحكم، ومفاتيح البيانات (S3) لا تكفي.
+- عبر S3 الخام: هيدر `X-Tigris-Soft-Delete` على PUT Bucket بيعالج كـ **إنشاء** بكت وردّ 409 `BucketAlreadyExists` (الهيدر للإنشاء فقط حسب الوثائق).
+- قراءة الحالة الحالية موثقة: `softDelete: {enabled: false}` على البكت.
+- **الخطوة المتبقية منك (~30 ثانية):** Tigris Dashboard ← `omar-yasser-portfolio-videos` ← **Settings ← Data Management ← Enable Soft Delete** مع Retention ‏**30 يوماً**.
 
 ### 8.5 هيدرز أمان كاملة
 
