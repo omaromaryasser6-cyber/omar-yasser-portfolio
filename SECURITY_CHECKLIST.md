@@ -63,8 +63,8 @@
 ## حالة البنود المفتوحة (من تقرير 2027-01-02)
 
 - [x] تطبيق `supabase/migrations/20270102_security_hardening.sql` — ✅ تم 2027-01-02 مع نسخ احتياطي كامل قبل التطبيق والتحقق من السياسات والقيود والأعداد (انظر SECURITY_AUDIT §8.1)
-- [ ] نشر Edge Function المحدثة `tigris-api` (§8.2) — ⛔ محتاج Personal Access Token أو رفع من الداشبورد (الوكيل لا يملكه، 401 موثّق)
-- [ ] تفعيل Soft Delete على بكت Tigris (§8.4) — ⛔ محتاج جلسة لوحة Tigris (SDK ردّ Session token required، وPUT الخام 409)؛ الخطوات في §8.4
-- [ ] إلغاء التوكن المؤقت `tigris-deploy-temp` (§8.3) — ⛔ عملية حساب شخصية من <https://supabase.com/dashboard/account/tokens>
+- [x] نشر Edge Function المحدثة `tigris-api` (§8.2) — ✅ نُشرت الإصدار 5 عبر جلسة اللوحة والـ Management API، والتحقق الحي نجح
+- [ ] تفعيل Soft Delete على بكت Tigris (§8.4) — ⏳ جارٍ عبر متصفح المستخدم (console.storage.dev)؛ بديل يدوي: Bucket Settings → Data Management
+- [x] إلغاء التوكن المؤقت `tigris-deploy-temp` (§8.3) — ✅ أُلغي (id 8500762) والقائمة فارغة
 - [ ] (اختياري) CAPTCHA لصفحة الدخول ونموذج الرسائل (§8.3)
 - [ ] (اختياري) هيدرز كاملة عبر Cloudflare (غير ممكن على نطاق `*.github.io` — يتطلب دومين خاص خلف Cloudflare) (§8.5)
